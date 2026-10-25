@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="App.Views.TeacherView">
+    <Grid Background="#1e1e1e" RowDefinitions="Auto, *">
+        <!-- Üst Başlık Barı -->
+        <Border Background="#2d2d30" Padding="15" Grid.Row="0">
+            <TextBlock Text="Lab Yönetim Sistemi - Eğitmen Paneli" 
+                       Foreground="White" 
+                       FontSize="18" 
+                       FontWeight="Bold"/>
+        </Border>
+
+        <!-- İçerik Alanı -->
+        <StackPanel Grid.Row="1" Margin="20" Spacing="15">
+            <TextBlock Text="Hoş Geldiniz, Eğitmen!" Foreground="#4ec9b0" FontSize="16"/>
+            <TextBlock Text="Buradan laboratuvar sınavlarını yönetebilir ve öğrenci kodlarını değerlendirebilirsiniz." 
+                       Foreground="#cccccc" 
+                       FontSize="14"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

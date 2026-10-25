@@ -24,9 +24,15 @@ namespace App.Views
 
             if (user != null)
             {
-                // Giriş Başarılı ise yeşil renkle yaz
-                StatusMessage.Foreground = Brushes.Green;
-                StatusMessage.Text = $"Giriş Başarılı! Hoş Geldin {user.FullName} ({user.Role})";
+                // Rolüne göre dinamik panel geçişi
+                if (user.Role == "Teacher")
+                {
+                    this.Content = new TeacherView();
+                }
+                else if (user.Role == "Student")
+                {
+                    this.Content = new StudentView();
+                }
             }
             else
             {
