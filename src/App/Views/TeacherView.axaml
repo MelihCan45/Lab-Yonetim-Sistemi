@@ -48,14 +48,26 @@
             <ListBox x:Name="QuestionsListBox" Height="420" Background="#2d2d30" Foreground="White">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="models:Question">
-                        <StackPanel Spacing="3" Margin="5">
-                            <TextBlock Text="{Binding QuestionText}" FontWeight="Bold" Foreground="White"/>
-                            <TextBlock Text="{Binding Category, StringFormat='Kategori: {0}'}" Foreground="#9cdcfe" FontSize="12"/>
-                            <TextBlock Text="{Binding CorrectAnswer, StringFormat='Doğru Cevap: {0}'}" Foreground="#ce9178" FontSize="12"/>
-                        </StackPanel>
+                        <Grid ColumnDefinitions="*, Auto" Margin="5">
+                            <StackPanel Grid.Column="0" Spacing="3">
+                                <TextBlock Text="{Binding QuestionText}" FontWeight="Bold" Foreground="White" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Category, StringFormat='Kategori: {0}'}" Foreground="#9cdcfe" FontSize="12"/>
+                                <TextBlock Text="{Binding CorrectAnswer, StringFormat='Doğru Cevap: {0}'}" Foreground="#ce9178" FontSize="12"/>
+                            </StackPanel>
+                            <Button Grid.Column="1"
+                                    Content="Sil"
+                                    Tag="{Binding Id}"
+                                    Click="OnDeleteQuestionClicked"
+                                    Background="#c42b1c"
+                                    Foreground="White"
+                                    VerticalAlignment="Center"
+                                    Padding="14,6"/>
+                        </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
+
+            <TextBlock x:Name="TxtListStatus" Foreground="#ce9178"/>
 
             <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Content="← Geri Dön"
@@ -109,6 +121,37 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
+
+        <!-- ONAY PANELİ (en üstte durur, silmeden önce çıkar) -->
+        <Border x:Name="ConfirmOverlay" Grid.Row="0" Grid.RowSpan="3"
+                Background="#CC000000" IsVisible="False">
+            <Border Background="#2d2d30" CornerRadius="8" Padding="25"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    MaxWidth="440" BorderBrush="#c42b1c" BorderThickness="1">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Soruyu Sil"
+                               Foreground="#ff6b6b" FontSize="18" FontWeight="Bold"/>
+                    <TextBlock Text="Bu soruyu silmek istediğinden emin misin?"
+                               Foreground="White" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="TxtConfirmQuestion"
+                               Foreground="#9cdcfe" FontStyle="Italic" TextWrapping="Wrap"/>
+                    <TextBlock Text="Bu işlem geri alınamaz."
+                               Foreground="#ce9178" FontSize="12"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                        <Button Content="Hayır"
+                                Click="OnCancelDeleteClicked"
+                                Background="#555555"
+                                Foreground="White"
+                                Padding="20,8"/>
+                        <Button Content="Evet, Sil"
+                                Click="OnConfirmDeleteClicked"
+                                Background="#c42b1c"
+                                Foreground="White"
+                                Padding="20,8"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
 
     </Grid>
 </UserControl>

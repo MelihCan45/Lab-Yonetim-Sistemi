@@ -3,6 +3,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using App.Models;
 using App.Services;
+using System;
 
 namespace App.Views
 {
@@ -12,6 +13,7 @@ namespace App.Views
 
         private readonly QuestionService _questionService;
         private Screen _current = Screen.Welcome;
+        private int? _pendingDeleteId = null;
 
         private static readonly IBrush ActiveBrush = Brush.Parse("#007acc");
         private static readonly IBrush PassiveBrush = Brush.Parse("#333333");
@@ -35,9 +37,14 @@ namespace App.Views
             MenuAddButton.Background = screen == Screen.Add ? ActiveBrush : PassiveBrush;
 
             if (screen == Screen.List)
+            {
+                TxtListStatus.Text = string.Empty;
                 LoadQuestions();
+            }
             else if (screen == Screen.Add)
+            {
                 TxtStatus.Text = string.Empty;
+            }
         }
 
         private void OnMenuListClicked(object? sender, RoutedEventArgs e)
@@ -79,6 +86,55 @@ namespace App.Views
             _questionService.AddQuestion(newQuestion);
             ClearForm();
             ShowScreen(Screen.List);
+        }
+
+        // Sil butonuna basılınca: önce onay panelini aç
+        private void OnDeleteQuestionClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is Button button && button.Tag is int id)
+            {
+                _pendingDeleteId = id;
+
+                string text = (button.DataContext as Question)?.QuestionText ?? "";
+                TxtConfirmQuestion.Text = text.Length > 120 ? text.Substring(0, 120) + "..." : text;
+
+                ConfirmOverlay.IsVisible = true;
+            }
+        }
+
+        // "Evet, Sil"
+        private void OnConfirmDeleteClicked(object? sender, RoutedEventArgs e)
+        {
+            if (_pendingDeleteId is int id)
+            {
+                try
+                {
+                    TxtListStatus.Text = _questionService.DeleteQuestion(id)
+                        ? "Soru silindi."
+                        : "Soru bulunamadı.";
+                }
+                catch (Exception ex)
+                {
+                    TxtListStatus.Text = "Silme hatası: " + ex.Message;
+                }
+
+                LoadQuestions();
+            }
+
+            CloseConfirm();
+        }
+
+        // "Hayır"
+        private void OnCancelDeleteClicked(object? sender, RoutedEventArgs e)
+        {
+            CloseConfirm();
+        }
+
+        private void CloseConfirm()
+        {
+            _pendingDeleteId = null;
+            TxtConfirmQuestion.Text = string.Empty;
+            ConfirmOverlay.IsVisible = false;
         }
 
         private void OnRefreshClicked(object? sender, RoutedEventArgs e)

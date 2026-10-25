@@ -11,7 +11,7 @@ namespace App.Services
         {
             using var connection = DatabaseHelper.GetConnection();
             var command = connection.CreateCommand();
-            
+
             command.CommandText = @"
                 INSERT INTO Questions (QuestionText, Category, QuestionType, OptionA, OptionB, OptionC, OptionD, CorrectAnswer)
                 VALUES ($text, $category, $type, $optA, $optB, $optC, $optD, $correct);
@@ -42,18 +42,28 @@ namespace App.Services
                 list.Add(new Question
                 {
                     Id = reader.GetInt32(0),
-                    QuestionText = reader.GetString(1),
-                    Category = reader.GetString(2),
-                    QuestionType = reader.GetString(3),
-                    OptionA = reader.GetString(4),
-                    OptionB = reader.GetString(5),
-                    OptionC = reader.GetString(6),
-                    OptionD = reader.GetString(7),
-                    CorrectAnswer = reader.GetString(8)
+                    QuestionText = reader.IsDBNull(1) ? "" : reader.GetString(1),
+                    Category = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                    QuestionType = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                    OptionA = reader.IsDBNull(4) ? "" : reader.GetString(4),
+                    OptionB = reader.IsDBNull(5) ? "" : reader.GetString(5),
+                    OptionC = reader.IsDBNull(6) ? "" : reader.GetString(6),
+                    OptionD = reader.IsDBNull(7) ? "" : reader.GetString(7),
+                    CorrectAnswer = reader.IsDBNull(8) ? "" : reader.GetString(8)
                 });
             }
 
             return list;
+        }
+
+        public bool DeleteQuestion(int id)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM Questions WHERE Id = $id;";
+            command.Parameters.AddWithValue("$id", id);
+
+            return command.ExecuteNonQuery() > 0;
         }
     }
 }
