@@ -2,24 +2,80 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:models="using:App.Models"
              x:Class="App.Views.TeacherView">
-    <Grid Background="#1e1e1e" RowDefinitions="Auto, *">
-        <!-- Üst Başlık Barı -->
+    <Grid Background="#1e1e1e" RowDefinitions="Auto, Auto, *">
+
+        <!-- Üst Başlık -->
         <Border Background="#2d2d30" Padding="15" Grid.Row="0">
-            <TextBlock Text="Lab Yönetim Sistemi - Eğitmen Paneli (Soru Bankası)" 
-                       Foreground="White" 
-                       FontSize="18" 
+            <TextBlock Text="Lab Yönetim Sistemi - Eğitmen Paneli"
+                       Foreground="White"
+                       FontSize="18"
                        FontWeight="Bold"/>
         </Border>
 
-        <!-- Ana İçerik Grid (Sol: Soru Ekleme, Sağ: Soru Listesi) -->
-        <Grid Grid.Row="1" Margin="20" ColumnDefinitions="*, *">
-            
-            <!-- SOL TARAF: Soru Ekleme Formu -->
-            <StackPanel Grid.Column="0" Margin="0,0,15,0" Spacing="8">
+        <!-- Ana Menü -->
+        <Border Grid.Row="1" Background="#252526" Padding="15,8">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="MenuListButton"
+                        Content="Soru Listesi"
+                        Click="OnMenuListClicked"
+                        Background="#333333"
+                        Foreground="White"
+                        Padding="20,8"/>
+                <Button x:Name="MenuAddButton"
+                        Content="Soru Ekle"
+                        Click="OnMenuAddClicked"
+                        Background="#333333"
+                        Foreground="White"
+                        Padding="20,8"/>
+            </StackPanel>
+        </Border>
+
+        <!-- EKRAN 0: Boş Öğretmen Ekranı (açılış) -->
+        <StackPanel x:Name="WelcomePanel" Grid.Row="2" Margin="20"
+                    VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+            <TextBlock Text="Eğitmen Paneline Hoş Geldiniz"
+                       Foreground="#4ec9b0" FontSize="22" FontWeight="Bold"
+                       HorizontalAlignment="Center"/>
+            <TextBlock Text="Yukarıdaki menüden bir işlem seçin."
+                       Foreground="#9d9d9d" FontSize="14"
+                       HorizontalAlignment="Center"/>
+        </StackPanel>
+
+        <!-- EKRAN 1: Soru Listesi -->
+        <StackPanel x:Name="DashboardPanel" Grid.Row="2" Margin="20" Spacing="10" IsVisible="False">
+            <TextBlock Text="Soru Bankasındaki Sorular" Foreground="#4ec9b0" FontSize="16" FontWeight="Bold"/>
+
+            <ListBox x:Name="QuestionsListBox" Height="420" Background="#2d2d30" Foreground="White">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="models:Question">
+                        <StackPanel Spacing="3" Margin="5">
+                            <TextBlock Text="{Binding QuestionText}" FontWeight="Bold" Foreground="White"/>
+                            <TextBlock Text="{Binding Category, StringFormat='Kategori: {0}'}" Foreground="#9cdcfe" FontSize="12"/>
+                            <TextBlock Text="{Binding CorrectAnswer, StringFormat='Doğru Cevap: {0}'}" Foreground="#ce9178" FontSize="12"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="← Geri Dön"
+                        Click="OnBackClicked"
+                        Background="#555555"
+                        Foreground="White"/>
+                <Button Content="Listeyi Yenile"
+                        Click="OnRefreshClicked"
+                        Background="#333333"
+                        Foreground="White"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- EKRAN 2: Soru Ekle -->
+        <ScrollViewer x:Name="AddQuestionPanel" Grid.Row="2" IsVisible="False">
+            <StackPanel Margin="20" Spacing="8" MaxWidth="600" HorizontalAlignment="Left">
                 <TextBlock Text="Yeni Soru Ekle" Foreground="#4ec9b0" FontSize="16" FontWeight="Bold"/>
 
                 <TextBlock Text="Soru Metni:" Foreground="White"/>
-                <TextBox x:Name="TxtQuestionText" Height="50" AcceptsReturn="True" Background="White" Foreground="Black"/>
+                <TextBox x:Name="TxtQuestionText" Height="60" AcceptsReturn="True" Background="White" Foreground="Black"/>
 
                 <TextBlock Text="Kategori:" Foreground="White"/>
                 <TextBox x:Name="TxtCategory" Background="White" Foreground="Black"/>
@@ -39,39 +95,20 @@
                 <TextBlock Text="Doğru Cevap (A, B, C, D):" Foreground="White"/>
                 <TextBox x:Name="TxtCorrectAnswer" Background="White" Foreground="Black"/>
 
-                <Button Content="Soruyu Kaydet" 
-                        Click="OnAddQuestionClicked" 
-                        Background="#007acc" 
-                        Foreground="White" 
-                        HorizontalAlignment="Stretch" 
-                        HorizontalContentAlignment="Center"
-                        Margin="0,5,0,0"/>
+                <TextBlock x:Name="TxtStatus" Foreground="#ce9178"/>
+
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,5,0,0">
+                    <Button Content="← Geri Dön"
+                            Click="OnBackClicked"
+                            Background="#555555"
+                            Foreground="White"/>
+                    <Button Content="Soruyu Kaydet"
+                            Click="OnAddQuestionClicked"
+                            Background="#007acc"
+                            Foreground="White"/>
+                </StackPanel>
             </StackPanel>
+        </ScrollViewer>
 
-            <!-- SAĞ TARAF: Soru Listesi -->
-            <StackPanel Grid.Column="1" Margin="15,0,0,0" Spacing="10">
-                <TextBlock Text="Soru Bankasındaki Sorular" Foreground="#4ec9b0" FontSize="16" FontWeight="Bold"/>
-                
-                <ListBox x:Name="QuestionsListBox" Height="420" Background="#2d2d30" Foreground="White">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="models:Question">
-                            <StackPanel Spacing="3" Margin="5">
-                                <TextBlock Text="{Binding QuestionText}" FontWeight="Bold" Foreground="White"/>
-                                <TextBlock Text="{Binding Category, StringFormat='Kategori: {0}'}" Foreground="#9cdcfe" FontSize="12"/>
-                                <TextBlock Text="{Binding CorrectAnswer, StringFormat='Doğru Cevap: {0}'}" Foreground="#ce9178" FontSize="12"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-
-                <Button Content="Listeyi Yenile" 
-                        Click="OnRefreshClicked" 
-                        Background="#333333" 
-                        Foreground="White" 
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Center"/>
-            </StackPanel>
-
-        </Grid>
     </Grid>
 </UserControl>
