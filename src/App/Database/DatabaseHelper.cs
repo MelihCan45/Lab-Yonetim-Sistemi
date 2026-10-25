@@ -11,33 +11,41 @@ namespace App.Database
 
         public static void InitializeDatabase()
         {
-            if (!File.Exists(DbFileName))
+            SQLitePCL.Batteries.Init();
+
+            using (var connection = new SqliteConnection(ConnectionString))
             {
-                SQLitePCL.Batteries.Init();
-                using (var connection = new SqliteConnection(ConnectionString))
-                {
-                    connection.Open();
-                    var command = connection.CreateCommand();
-                    
-                    // Kullanıcılar Tablosu (Eğitmen ve Öğrenci)
-                    command.CommandText = @"
-                        CREATE TABLE IF NOT EXISTS Users (
-                            Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                            Username TEXT NOT NULL UNIQUE,
-                            Password TEXT NOT NULL,
-                            Role TEXT NOT NULL, -- 'Teacher' veya 'Student'
-                            FullName TEXT NOT NULL
-                        );
+                connection.Open();
+                var command = connection.CreateCommand();
+                
+                command.CommandText = @"
+                    CREATE TABLE IF NOT EXISTS Users (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Username TEXT NOT NULL UNIQUE,
+                        Password TEXT NOT NULL,
+                        Role TEXT NOT NULL,
+                        FullName TEXT NOT NULL
+                    );
 
-                        -- Test için varsayılan hesaplar
-                        INSERT OR IGNORE INTO Users (Username, Password, Role, FullName) 
-                        VALUES ('egetmen', '123456', 'Teacher', 'Melike Hoca');
+                    CREATE TABLE IF NOT EXISTS Questions (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        QuestionText TEXT NOT NULL,
+                        Category TEXT,
+                        QuestionType TEXT,
+                        OptionA TEXT,
+                        OptionB TEXT,
+                        OptionC TEXT,
+                        OptionD TEXT,
+                        CorrectAnswer TEXT NOT NULL
+                    );
 
-                        INSERT OR IGNORE INTO Users (Username, Password, Role, FullName) 
-                        VALUES ('ogrenci1', '123456', 'Student', 'Melihcan Tokdemir');
-                    ";
-                    command.ExecuteNonQuery();
-                }
+                    INSERT OR IGNORE INTO Users (Username, Password, Role, FullName) 
+                    VALUES ('egetmen', '123456', 'Teacher', 'Melike Hoca');
+
+                    INSERT OR IGNORE INTO Users (Username, Password, Role, FullName) 
+                    VALUES ('ogrenci1', '123456', 'Student', 'Melihcan Tokdemir');
+                ";
+                command.ExecuteNonQuery();
             }
         }
 
