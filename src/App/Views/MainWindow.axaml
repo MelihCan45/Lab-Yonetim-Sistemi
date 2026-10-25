@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:App.ViewModels"
+        x:Class="App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Lab Yönetim Sistemi - Giriş"
+        Width="400" Height="480"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid Margin="30" RowDefinitions="Auto, Auto, Auto, Auto, Auto, Auto, Auto">
+        <TextBlock Grid.Row="0" Text="Sistem Girişi" FontSize="22" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+        
+        <TextBlock Grid.Row="1" Text="Kullanıcı Adı:" Margin="0,5"/>
+        <TextBox Grid.Row="2" x:Name="UsernameBox" PlaceholderText="Kullanıcı adınızı girin" Margin="0,0,0,15"/>
+        
+        <TextBlock Grid.Row="3" Text="Şifre:" Margin="0,5"/>
+        <TextBox Grid.Row="4" x:Name="PasswordBox" PlaceholderText="Şifrenizi girin" PasswordChar="*" Margin="0,0,0,20"/>
+        
+        <Button Grid.Row="5" Content="Giriş Yap" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="10" Click="OnLoginClick"/>
+
+        <!-- Giriş durumunu ekranda göstereceğimiz yazı alanı -->
+        <TextBlock Grid.Row="6" x:Name="StatusMessage" Margin="0,15,0,0" HorizontalAlignment="Center" FontWeight="SemiBold"/>
+    </Grid>
+</Window>
