@@ -1,0 +1,51 @@
+
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="App.Views.RegisterView">
+    <Grid Background="#F4F6FB">
+        <Border Width="380"
+                Padding="30"
+                Background="White"
+                CornerRadius="18"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+            <StackPanel Spacing="16">
+                <TextBlock Text="Öğrenci Kaydı"
+                           FontSize="26"
+                           FontWeight="Bold"
+                           HorizontalAlignment="Center"/>
+
+                <TextBlock Text="Yeni öğrenci hesabı oluştur"
+                           Foreground="Black"
+                           HorizontalAlignment="Center"/>
+
+                <TextBlock Text="Ad Soyad"/>
+                <TextBox x:Name="FullNameBox"
+                         PlaceholderText="Adınızı ve soyadınızı girin"/>
+
+                <TextBlock Text="Kullanıcı Adı"/>
+                <TextBox x:Name="UsernameBox"
+                         PlaceholderText="Kullanıcı adı belirleyin"/>
+
+                <TextBlock Text="Parola"/>
+                <TextBox x:Name="PasswordBox"
+                         PasswordChar="●"
+                         PlaceholderText="Parolanızı belirleyin"/>
+
+                <TextBlock x:Name="StatusText"
+                           Foreground="Red"
+                           TextWrapping="Wrap"/>
+
+                <Button Content="Kayıt Ol"
+                        Click="OnRegisterClick"
+                        Background="#5267DF"
+                        Foreground="White"
+                        Padding="12"/>
+
+                <Button Content="Giriş Ekranına Dön"
+                        Click="OnBackClick"
+                        Padding="10"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

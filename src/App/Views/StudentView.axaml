@@ -1,21 +1,22 @@
+
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="App.Views.StudentView">
-    <Grid Background="#1e1e1e" RowDefinitions="Auto, *">
+
+    <Grid Background="#1e1e1e" RowDefinitions="Auto,*">
+
         <!-- Üst Başlık Barı -->
         <Border Background="#2d2d30" Padding="15" Grid.Row="0">
-            <TextBlock Text="Lab Yönetim Sistemi - Öğrenci Paneli" 
-                       Foreground="White" 
-                       FontSize="18" 
-                       FontWeight="Bold"/>
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Lab Yönetim Sistemi - Öğrenci Paneli"  Foreground="White" FontSize="18" FontWeight="Bold"  VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Content="Çıkış Yap" Click="OnLogoutClick" Background="#c75450" Foreground="White" Padding="14,8" CornerRadius="6"/>
+            </Grid>
         </Border>
 
         <!-- İçerik Alanı -->
-        <StackPanel Grid.Row="1" Margin="20" Spacing="15">
+        <StackPanel Grid.Row="1" Margin="20"  Spacing="15">
             <TextBlock Text="Hoş Geldiniz, Öğrenci!" Foreground="#9cdcfe" FontSize="16"/>
-            <TextBlock Text="Aktif sınavları görüntüleyebilir ve C kodlarınızı sisteme gönderip test edebilirsiniz." 
-                       Foreground="#cccccc" 
-                       FontSize="14"/>
+            <TextBlock Text="Aktif sınavları görüntüleyebilir ve C kodlarınızı sisteme gönderip test edebilirsiniz." Foreground="#cccccc"  FontSize="14" TextWrapping="Wrap"/>
         </StackPanel>
     </Grid>
 </UserControl>

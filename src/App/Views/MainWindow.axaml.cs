@@ -1,3 +1,4 @@
+
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -8,11 +9,14 @@ namespace App.Views
     public partial class MainWindow : Window
     {
         private readonly AuthService _authService;
+        private readonly Control? _loginContent;
 
         public MainWindow()
         {
             InitializeComponent();
+
             _authService = new AuthService();
+            _loginContent = Content as Control;
         }
 
         private void OnLoginClick(object? sender, RoutedEventArgs e)
@@ -24,22 +28,39 @@ namespace App.Views
 
             if (user != null)
             {
-                // Rolüne göre dinamik panel geçişi
                 if (user.Role == "Teacher")
                 {
-                    this.Content = new TeacherView();
+                    Content = new TeacherView();
                 }
                 else if (user.Role == "Student")
                 {
-                    this.Content = new StudentView();
+                    Content = new StudentView();
+                }
+                else
+                {
+                    StatusMessage.Foreground = Brushes.Red;
+                    StatusMessage.Text = "Geçersiz kullanıcı rolü.";
                 }
             }
             else
             {
-                // Hatalı ise kırmızı renkle yaz
                 StatusMessage.Foreground = Brushes.Red;
                 StatusMessage.Text = "Hatalı kullanıcı adı veya şifre!";
             }
+        }
+
+        private void OnRegisterClick(object? sender, RoutedEventArgs e)
+        {
+            Content = new RegisterView();
+        }
+
+        public void ShowLogin()
+        {
+            Content = _loginContent;
+
+            UsernameBox.Text = "";
+            PasswordBox.Text = "";
+            StatusMessage.Text = "";
         }
     }
 }

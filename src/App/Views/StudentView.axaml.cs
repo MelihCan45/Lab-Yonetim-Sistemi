@@ -1,4 +1,6 @@
+
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 
 namespace App.Views
 {
@@ -7,6 +9,14 @@ namespace App.Views
         public StudentView()
         {
             InitializeComponent();
+        }
+
+        private void OnLogoutClick(object? sender, RoutedEventArgs e)
+        {
+            if (TopLevel.GetTopLevel(this) is MainWindow mainWindow)
+            {
+                mainWindow.ShowLogin();
+            }
         }
     }
 }

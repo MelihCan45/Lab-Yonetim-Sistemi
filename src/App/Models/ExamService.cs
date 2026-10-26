@@ -1,0 +1,231 @@
+
+using System;
+using System.Collections.Generic;
+using App.Database;
+using App.Models;
+
+namespace App.Services
+{
+    public class ExamService
+    {
+        // Yeni sınav oluşturur.
+        public bool CreateExam(Exam exam)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+
+            command.CommandText = @"
+                INSERT INTO Exams (Title, Description, Status, CreatedAt)
+                VALUES ($title, $description, $status, $createdAt);
+            ";
+
+            command.Parameters.AddWithValue("$title", exam.Title);
+            command.Parameters.AddWithValue("$description", exam.Description);
+            command.Parameters.AddWithValue("$status", exam.Status);
+            command.Parameters.AddWithValue(
+                "$createdAt", exam.CreatedAt.ToString("O"));
+
+            return command.ExecuteNonQuery() > 0;
+        }
+
+        public int CreateExamAndGetId(Exam exam)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+
+            command.CommandText = @"
+            INSERT INTO Exams (Title, Description, Status, CreatedAt)
+            VALUES ($title, $description, $status, $createdAt);
+
+            SELECT last_insert_rowid();
+            ";
+
+            command.Parameters.AddWithValue("$title", exam.Title);
+            command.Parameters.AddWithValue("$description", exam.Description);
+            command.Parameters.AddWithValue("$status", exam.Status);
+            command.Parameters.AddWithValue(
+            "$createdAt", exam.CreatedAt.ToString("O"));
+
+            return Convert.ToInt32(command.ExecuteScalar());
+        }
+
+        // Oluşturulan bütün sınavları listeler.
+        public List<Exam> GetAllExams()
+        {
+            var exams = new List<Exam>();
+
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+
+            command.CommandText = @"
+                SELECT Id, Title, Description, Status, CreatedAt
+                FROM Exams
+                ORDER BY Id DESC;
+            ";
+
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                exams.Add(new Exam
+                {
+                    Id = reader.GetInt32(0),
+                    Title = reader.GetString(1),
+                    Description = reader.IsDBNull(2)
+                        ? string.Empty
+                        : reader.GetString(2),
+                    Status = reader.GetString(3),
+                    CreatedAt = DateTime.Parse(reader.GetString(4))
+                });
+            }
+
+            return exams;
+        }
+
+        // Sınavı yayınlar.
+        public bool PublishExam(int examId)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+
+            command.CommandText = @"
+                UPDATE Exams
+                SET Status = 'Published'
+                WHERE Id = $id;
+            ";
+
+            command.Parameters.AddWithValue("$id", examId);
+
+            return command.ExecuteNonQuery() > 0;
+        }
+
+        // Seçilen soruları sınava bağlar.
+        // Yeni seçim, sınavın önceki soru listesinin yerini alır.
+        public bool SetExamQuestions(int examId, List<int> questionIds)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var transaction = connection.BeginTransaction();
+
+            try
+            {
+                using (var deleteCommand = connection.CreateCommand())
+                {
+                    deleteCommand.Transaction = transaction;
+                    deleteCommand.CommandText = @"
+                        DELETE FROM ExamQuestions
+                        WHERE ExamId = $examId;
+                    ";
+                    deleteCommand.Parameters.AddWithValue("$examId", examId);
+                    deleteCommand.ExecuteNonQuery();
+                }
+
+                foreach (int questionId in questionIds)
+                {
+                    using var insertCommand = connection.CreateCommand();
+                    insertCommand.Transaction = transaction;
+                    insertCommand.CommandText = @"
+                        INSERT INTO ExamQuestions (ExamId, QuestionId)
+                        VALUES ($examId, $questionId);
+                    ";
+
+                    insertCommand.Parameters.AddWithValue("$examId", examId);
+                    insertCommand.Parameters.AddWithValue("$questionId", questionId);
+                    insertCommand.ExecuteNonQuery();
+                }
+
+                transaction.Commit();
+                return true;
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
+        }
+
+        // Bir sınava bağlı soruların ID listesini getirir.
+        public List<int> GetQuestionIdsForExam(int examId)
+        {
+            var questionIds = new List<int>();
+
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+
+            command.CommandText = @"
+                SELECT QuestionId
+                FROM ExamQuestions
+                WHERE ExamId = $examId
+                ORDER BY QuestionId;
+            ";
+
+            command.Parameters.AddWithValue("$examId", examId);
+
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                questionIds.Add(reader.GetInt32(0));
+            }
+
+            return questionIds;
+        }
+
+        // Sınava bağlı soru sayısını getirir.
+        public int GetQuestionCount(int examId)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+
+            command.CommandText = @"
+                SELECT COUNT(*)
+                FROM ExamQuestions
+                WHERE ExamId = $examId;
+            ";
+
+            command.Parameters.AddWithValue("$examId", examId);
+
+            return Convert.ToInt32(command.ExecuteScalar());
+        }
+
+        // Sınavdaki soruların ayrıntılarını getirir.
+        public List<Question> GetQuestionsForExam(int examId)
+        {
+            var questions = new List<Question>();
+
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+
+            command.CommandText = @"
+                SELECT q.Id, q.QuestionText, q.Category,
+                       q.QuestionType, q.OptionA, q.OptionB,
+                       q.OptionC, q.OptionD, q.CorrectAnswer
+                FROM Questions q
+                INNER JOIN ExamQuestions eq ON eq.QuestionId = q.Id
+                WHERE eq.ExamId = $examId
+                ORDER BY q.Id;
+            ";
+
+            command.Parameters.AddWithValue("$examId", examId);
+
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                questions.Add(new Question
+                {
+                    Id = reader.GetInt32(0),
+                    QuestionText = reader.GetString(1),
+                    Category = reader.GetString(2),
+                    QuestionType = reader.GetString(3),
+                    OptionA = reader.GetString(4),
+                    OptionB = reader.GetString(5),
+                    OptionC = reader.GetString(6),
+                    OptionD = reader.GetString(7),
+                    CorrectAnswer = reader.GetString(8)
+                });
+            }
+
+            return questions;
+        }
+    }
+}

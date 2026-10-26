@@ -38,7 +38,20 @@ namespace App.Database
                         OptionD TEXT,
                         CorrectAnswer TEXT NOT NULL
                     );
-
+                    CREATE TABLE IF NOT EXISTS Exams (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Title TEXT NOT NULL,
+                        Description TEXT,
+                        Status TEXT NOT NULL DEFAULT 'Draft',
+                        CreatedAt TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS ExamQuestions (
+                        ExamId INTEGER NOT NULL,
+                        QuestionId INTEGER NOT NULL,
+                        PRIMARY KEY (ExamId, QuestionId),
+                        FOREIGN KEY (ExamId) REFERENCES Exams(Id),
+                        FOREIGN KEY (QuestionId) REFERENCES Questions(Id)
+                    );
                     INSERT OR IGNORE INTO Users (Username, Password, Role, FullName) 
                     VALUES ('egetmen', '123456', 'Teacher', 'Melike Hoca');
 
