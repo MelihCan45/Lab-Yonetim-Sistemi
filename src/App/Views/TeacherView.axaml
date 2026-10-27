@@ -47,6 +47,14 @@
                             Foreground="White"
                             Padding="16,8"/>
 
+                    <!-- Menü Butonlarına Eklenecek Buton -->
+                    <Button x:Name="MenuResultsButton"
+                            Content="Sınav Sonuçları"
+                            Click="OnMenuResultsClicked"
+                            Background="#333333"
+                            Foreground="White"
+                            Padding="16,8"/>
+
                     <Button x:Name="MenuAddButton"
                             Content="Soru Ekle"
                             Click="OnMenuAddClicked"
@@ -483,6 +491,35 @@
             </StackPanel>
         </ScrollViewer>
 
+        <!-- EKRAN 5: SINAV SONUÇLARI -->
+        <ScrollViewer x:Name="ResultsPanel" Grid.Row="2" IsVisible="False">
+            <StackPanel Margin="20" Spacing="12" MaxWidth="800" HorizontalAlignment="Left">
+                <TextBlock Text="Öğrenci Sınav Sonuçları" Foreground="#4ec9b0" FontSize="22" FontWeight="Bold"/>
+                
+                <ListBox x:Name="ResultsListBox" Height="380" Background="#252526" Foreground="White">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:ExamResult">
+                            <Border Background="#2d2d30" CornerRadius="6" Padding="12" Margin="4">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="{Binding StudentName}" Foreground="White" FontWeight="Bold" FontSize="16"/>
+                                        <TextBlock Text="{Binding ExamTitle, StringFormat='Sınav: {0}'}" Foreground="#9cdcfe" FontSize="13"/>
+                                        <TextBlock Text="{Binding SubmittedAt, StringFormat='Tarih: {0:dd.MM.yyyy HH:mm}'}" Foreground="#9d9d9d" FontSize="12"/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="2">
+                                        <TextBlock Text="{Binding Score, StringFormat='Puan: {0:F0}'}" Foreground="#4ec9b0" FontWeight="Bold" FontSize="18" HorizontalAlignment="Right"/>
+                                        <TextBlock Text="{Binding CorrectCount, StringFormat='Doğru: {0}'}" Foreground="#ce9178" FontSize="12" HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <Button Content="Listeyi Yenile" Click="OnRefreshClicked" Background="#333333" Foreground="White" Padding="14,8"/>
+            </StackPanel>
+        </ScrollViewer>
         <!-- SORU SİLME ONAY PENCERESİ -->
         <Border x:Name="ConfirmOverlay"
                 Grid.Row="0"

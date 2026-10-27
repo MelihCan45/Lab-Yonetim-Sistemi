@@ -18,7 +18,8 @@ namespace App.Views
             List,
             Add,
             Exam,
-            Exams
+            Exams,
+            Results
         }
 
         private readonly QuestionService _questionService;
@@ -45,12 +46,15 @@ namespace App.Views
         {
             _current = screen;
 
+            ResultsPanel.IsVisible = screen == Screen.Results;
             WelcomePanel.IsVisible = screen == Screen.Welcome;
             DashboardPanel.IsVisible = screen == Screen.List;
             AddQuestionPanel.IsVisible = screen == Screen.Add;
             CreateExamPanel.IsVisible = screen == Screen.Exam;
             ExamsPanel.IsVisible = screen == Screen.Exams;
 
+            MenuResultsButton.Background = 
+                screen == Screen.Results ? ActiveBrush : PassiveBrush;
 
             MenuListButton.Background =
                 screen == Screen.List ? ActiveBrush : PassiveBrush;
@@ -63,6 +67,10 @@ namespace App.Views
             MenuExamsButton.Background =
                 screen == Screen.Exams ? ActiveBrush : PassiveBrush;
 
+            if (screen == Screen.Results)
+            {
+                LoadExamResults();
+            }
             if (screen == Screen.List)
             {
                 TxtListStatus.Text = string.Empty;
@@ -82,6 +90,11 @@ namespace App.Views
                 TxtExamsStatus.Text = string.Empty;
                 LoadExams();
             }
+        }
+
+        private void OnMenuResultsClicked(object? sender, RoutedEventArgs e)
+        {
+            ShowScreen(_current == Screen.Results ? Screen.Welcome : Screen.Results);
         }
 
         private void OnMenuListClicked(object? sender, RoutedEventArgs e)
@@ -129,6 +142,11 @@ private void OnBackClicked(object? sender, RoutedEventArgs e)
         {
             ExamQuestionListBox.ItemsSource =
                 _questionService.GetAllQuestions();
+        }
+
+        private void LoadExamResults()
+        {
+            ResultsListBox.ItemsSource = _examService.GetAllExamResults();
         }
 
         private void LoadExams()

@@ -1,9 +1,8 @@
-
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="App.Views.RegisterView">
     <Grid Background="#F4F6FB">
-        <Border Width="380"
+        <Border Width="400"
                 Padding="30"
                 Background="White"
                 CornerRadius="18"
@@ -16,35 +15,57 @@
                            HorizontalAlignment="Center"/>
 
                 <TextBlock Text="Yeni öğrenci hesabı oluştur"
-                           Foreground="Black"
+                           Foreground="#666666"
                            HorizontalAlignment="Center"/>
 
-                <TextBlock Text="Ad Soyad"/>
-                <TextBox x:Name="FullNameBox"
-                         PlaceholderText="Adınızı ve soyadınızı girin"/>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Ad Soyad" Foreground="#333333" FontWeight="SemiBold"/>
+                    <TextBox x:Name="FullNameBox"
+                             PlaceholderText="Adınızı ve soyadınızı girin"/>
+                </StackPanel>
 
-                <TextBlock Text="Kullanıcı Adı"/>
-                <TextBox x:Name="UsernameBox"
-                         PlaceholderText="Kullanıcı adı belirleyin"/>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Kullanıcı Adı" Foreground="#333333" FontWeight="SemiBold"/>
+                    <TextBox x:Name="UsernameBox"
+                             PlaceholderText="Kullanıcı adı belirleyin"/>
+                </StackPanel>
 
-                <TextBlock Text="Parola"/>
-                <TextBox x:Name="PasswordBox"
-                         PasswordChar="●"
-                         PlaceholderText="Parolanızı belirleyin"/>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Parola" Foreground="#333333" FontWeight="SemiBold"/>
+                    <TextBox x:Name="PasswordBox"
+                             PasswordChar="●"
+                             PlaceholderText="Parolanızı belirleyin"/>
+                </StackPanel>
 
                 <TextBlock x:Name="StatusText"
                            Foreground="Red"
-                           TextWrapping="Wrap"/>
+                           TextWrapping="Wrap"
+                           HorizontalAlignment="Center"/>
 
-                <Button Content="Kayıt Ol"
-                        Click="OnRegisterClick"
-                        Background="#5267DF"
-                        Foreground="White"
-                        Padding="12"/>
+                <!-- Giriş Dön ve Kayıt Ol Buton Alanı -->
+                <Grid ColumnDefinitions="*,*" Margin="0,10,0,0">
+                    <Button Grid.Column="0" 
+                            Content="← İptal / Dön" 
+                            Click="OnBackClick" 
+                            HorizontalAlignment="Stretch" 
+                            HorizontalContentAlignment="Center"
+                            Background="#E0E0E0" 
+                            Foreground="#333333" 
+                            Margin="0,0,5,0" 
+                            Padding="10"
+                            CornerRadius="6"/>
 
-                <Button Content="Giriş Ekranına Dön"
-                        Click="OnBackClick"
-                        Padding="10"/>
+                    <Button Grid.Column="1" 
+                            Content="Kayıt Ol" 
+                            Click="OnRegisterClick" 
+                            HorizontalAlignment="Stretch" 
+                            HorizontalContentAlignment="Center"
+                            Background="#5267DF" 
+                            Foreground="White" 
+                            Margin="5,0,0,0" 
+                            Padding="10"
+                            CornerRadius="6"/>
+                </Grid>
             </StackPanel>
         </Border>
     </Grid>

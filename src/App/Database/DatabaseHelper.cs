@@ -1,5 +1,4 @@
 using Microsoft.Data.Sqlite;
-using System;
 using System.IO;
 
 namespace App.Database
@@ -38,6 +37,7 @@ namespace App.Database
                         OptionD TEXT,
                         CorrectAnswer TEXT NOT NULL
                     );
+
                     CREATE TABLE IF NOT EXISTS Exams (
                         Id INTEGER PRIMARY KEY AUTOINCREMENT,
                         Title TEXT NOT NULL,
@@ -45,6 +45,7 @@ namespace App.Database
                         Status TEXT NOT NULL DEFAULT 'Draft',
                         CreatedAt TEXT NOT NULL
                     );
+
                     CREATE TABLE IF NOT EXISTS ExamQuestions (
                         ExamId INTEGER NOT NULL,
                         QuestionId INTEGER NOT NULL,
@@ -52,6 +53,19 @@ namespace App.Database
                         FOREIGN KEY (ExamId) REFERENCES Exams(Id),
                         FOREIGN KEY (QuestionId) REFERENCES Questions(Id)
                     );
+
+                    -- YENİ EKLENEN SINAV SONUÇLARI TABLOSU
+                    CREATE TABLE IF NOT EXISTS ExamResults (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ExamId INTEGER NOT NULL,
+                        StudentName TEXT NOT NULL,
+                        ExamTitle TEXT NOT NULL,
+                        Score REAL NOT NULL,
+                        CorrectCount INTEGER NOT NULL,
+                        TotalQuestions INTEGER NOT NULL,
+                        SubmittedAt TEXT NOT NULL
+                    );
+
                     INSERT OR IGNORE INTO Users (Username, Password, Role, FullName) 
                     VALUES ('egetmen', '123456', 'Teacher', 'Melike Hoca');
 

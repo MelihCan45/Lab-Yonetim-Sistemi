@@ -227,5 +227,57 @@ namespace App.Services
 
             return questions;
         }
+        // Öğrencinin sınav sonucunu veri tabanına kaydeder
+        public bool SaveExamResult(ExamResult result)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+
+            command.CommandText = @"
+                INSERT INTO ExamResults (ExamId, StudentName, ExamTitle, Score, CorrectCount, TotalQuestions, SubmittedAt)
+                VALUES ($examId, $studentName, $examTitle, $score, $correctCount, $totalQuestions, $submittedAt);
+            ";
+
+            command.Parameters.AddWithValue("$examId", result.ExamId);
+            command.Parameters.AddWithValue("$studentName", result.StudentName);
+            command.Parameters.AddWithValue("$examTitle", result.ExamTitle);
+            command.Parameters.AddWithValue("$score", result.Score);
+            command.Parameters.AddWithValue("$correctCount", result.CorrectCount);
+            command.Parameters.AddWithValue("$totalQuestions", result.TotalQuestions);
+            command.Parameters.AddWithValue("$submittedAt", result.SubmittedAt.ToString("O"));
+
+            return command.ExecuteNonQuery() > 0;
+        }
+
+// Eğitmen ekranı için tamamlanan tüm sınav sonuçlarını getirir
+        public List<ExamResult> GetAllExamResults()
+        {
+            var list = new List<ExamResult>();
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+
+            command.CommandText = @"
+                SELECT Id, ExamId, StudentName, ExamTitle, Score, CorrectCount, TotalQuestions, SubmittedAt
+                FROM ExamResults
+                ORDER BY Id DESC;
+            ";
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                list.Add(new ExamResult
+                {
+                    Id = reader.GetInt32(0),
+                    ExamId = reader.GetInt32(1),
+                    StudentName = reader.GetString(2),
+                    ExamTitle = reader.GetString(3),
+                    Score = reader.GetDouble(4),
+                    CorrectCount = reader.GetInt32(5),
+                    TotalQuestions = reader.GetInt32(6),
+                    SubmittedAt = DateTime.Parse(reader.GetString(7))
+                });
+            }
+            return list;
+        }
     }
 }
