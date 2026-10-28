@@ -13,7 +13,17 @@ namespace App.Views
     {
         private readonly ExamService _examService;
         private Exam? _currentExam;
+        private readonly User? _currentUser;
         private List<Question> _currentQuestions = new();
+
+        public StudentView(User? currentUser)
+        {
+            InitializeComponent();
+            _examService = new ExamService();
+            _currentUser = currentUser;
+
+            LoadPublishedExams();
+        }
 
         public StudentView()
         {
@@ -94,13 +104,13 @@ namespace App.Views
 
             var result = new ExamResult
             {
-            ExamId = _currentExam.Id,
-            ExamTitle = _currentExam.Title,
-            StudentName = "Melihcan Tokdemir", // Gelecekte giriş yapan kullanıcının adından çekilebilir
-            Score = score,
-            CorrectCount = correctCount,
-            TotalQuestions = totalQuestions,
-            SubmittedAt = DateTime.Now
+                ExamId = _currentExam.Id,
+                ExamTitle = _currentExam.Title,
+                StudentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci",
+                Score = score,
+                CorrectCount = correctCount,
+                TotalQuestions = totalQuestions,
+                SubmittedAt = DateTime.Now
             };
 
             _examService.SaveExamResult(result);

@@ -34,7 +34,7 @@ namespace App.Views
                 }
                 else if (user.Role == "Student")
                 {
-                    Content = new StudentView();
+                    Content = new StudentView(user);
                 }
                 else
                 {
