@@ -1,63 +1,146 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:models="using:App.Models"
-             x:Class="App.Views.StudentView">
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:models="clr-namespace:App.Models"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="App.Views.StudentView"
+             Background="#1e1e1e">
 
-    <Grid Background="#1e1e1e" RowDefinitions="Auto,*">
-
-        <!-- ÜST BAŞLIK BARI -->
-        <Border Background="#2d2d30" Padding="15" Grid.Row="0">
+    <Grid RowDefinitions="Auto,Auto,*">
+        <!-- ÜST BAŞLIK & ÇIKIŞ -->
+        <Border Grid.Row="0" Background="#252526" Padding="15,10">
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Lab Yönetim Sistemi - Öğrenci Paneli" Foreground="White" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
-                <Button Grid.Column="1" Content="Çıkış Yap" Click="OnLogoutClick" Background="#c75450" Foreground="White" Padding="14,8" CornerRadius="6"/>
+                <TextBlock Text="Lab Yönetim Sistemi - Öğrenci Paneli"
+                           Foreground="White" FontSize="18" FontWeight="Bold"
+                           VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Content="Çıkış Yap"
+                        Click="OnLogoutClick"
+                        Background="#d9534f" Foreground="White"
+                        Padding="12,6" CornerRadius="4"/>
             </Grid>
         </Border>
 
-        <!-- EKRAN 1: AKTİF SINAVLAR LİSTESİ -->
-        <StackPanel x:Name="ExamListPanel" Grid.Row="1" Margin="20" Spacing="15" IsVisible="True">
-            <TextBlock Text="Aktif Sınavlar" Foreground="#4ec9b0" FontSize="20" FontWeight="Bold"/>
-            
-            <ListBox x:Name="ActiveExamsListBox" Height="300" Background="#2d2d30" Foreground="White">
-                <ListBox.ItemTemplate>
-                    <DataTemplate x:DataType="models:Exam">
-                        <Grid ColumnDefinitions="*,Auto" Margin="5">
-                            <StackPanel Grid.Column="0" Spacing="4">
-                                <TextBlock Text="{Binding Title}" FontWeight="Bold" Foreground="White" FontSize="16"/>
-                                <TextBlock Text="{Binding Description}" Foreground="#c5c5c5" FontSize="13"/>
-                            </StackPanel>
-                            <Button Grid.Column="1" Content="Sınava Başla" Tag="{Binding Id}" Click="OnStartExamClick" Background="#007acc" Foreground="White" VerticalAlignment="Center" Padding="12,6"/>
-                        </Grid>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-            
-            <TextBlock x:Name="TxtStudentStatus" Foreground="#ce9178" TextWrapping="Wrap"/>
-        </StackPanel>
+        <!-- ÜST SEKME MENÜSÜ -->
+        <Border Grid.Row="1" Background="#2d2d30" Padding="15,8">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button x:Name="BtnTabActiveExams" Content="Aktif Sınavlar"
+                        Click="OnActiveExamsTabClick"
+                        Background="#0e639c" Foreground="White"
+                        Padding="14,6" CornerRadius="4"/>
+                <Button x:Name="BtnTabPastExams" Content="Geçmiş Sınavlarım"
+                        Click="OnPastExamsTabClick"
+                        Background="#333333" Foreground="White"
+                        Padding="14,6" CornerRadius="4"/>
+            </StackPanel>
+        </Border>
 
-        <!-- EKRAN 2: SINAV ÇÖZME EKRANI -->
-        <ScrollViewer x:Name="TakeExamPanel" Grid.Row="1" IsVisible="False">
-            <StackPanel Margin="20" Spacing="15" MaxWidth="700" HorizontalAlignment="Left">
-                <TextBlock x:Name="TxtExamTitleHeader" Foreground="#4ec9b0" FontSize="22" FontWeight="Bold"/>
-                
-                <ListBox x:Name="ExamQuestionsTakeListBox" Background="#252526" Foreground="White">
+        <!-- İÇERİK ALANI -->
+        <Grid Grid.Row="2" Margin="20">
+            <!-- 1. AKTİF SINAVLAR LİSTESİ PANELİ -->
+            <StackPanel x:Name="ExamListPanel" Spacing="12" IsVisible="True">
+                <TextBlock Text="Katılabileceğiniz Sınavlar" Foreground="#4ec9b0" FontSize="20" FontWeight="Bold"/>
+                <TextBlock x:Name="TxtStudentStatus" Text="" Foreground="Orange" FontSize="14"/>
+
+                <ListBox x:Name="ActiveExamsListBox" Height="380" Background="#252526" Foreground="White">
                     <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="models:Question">
-                            <Border Background="#2d2d30" CornerRadius="6" Padding="12" Margin="0,0,0,10">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="{Binding QuestionText}" Foreground="White" FontWeight="Bold" FontSize="15" TextWrapping="Wrap"/>
-                                    <RadioButton Content="{Binding OptionA, StringFormat='A) {0}'}" GroupName="{Binding Id}" Tag="A"/>
-                                    <RadioButton Content="{Binding OptionB, StringFormat='B) {0}'}" GroupName="{Binding Id}" Tag="B"/>
-                                    <RadioButton Content="{Binding OptionC, StringFormat='C) {0}'}" GroupName="{Binding Id}" Tag="C"/>
-                                    <RadioButton Content="{Binding OptionD, StringFormat='D) {0}'}" GroupName="{Binding Id}" Tag="D"/>
-                                </StackPanel>
+                        <DataTemplate x:DataType="models:Exam">
+                            <Border Background="#2d2d30" CornerRadius="6" Padding="12" Margin="0,0,0,8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="{Binding Title}" Foreground="White" FontWeight="Bold" FontSize="16"/>
+                                        <TextBlock Text="{Binding DurationMinutes, StringFormat='Süre: {0} Dakika'}" Foreground="#9cdcfe" FontSize="13"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Sınava Başla"
+                                            Tag="{Binding Id}"
+                                            Click="OnStartExamClick"
+                                            Background="#0e639c" Foreground="White"
+                                            Padding="12,6" VerticalAlignment="Center" CornerRadius="4"/>
+                                </Grid>
                             </Border>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-
-                <Button Content="Sınavı Bitir ve Gönder" Click="OnSubmitExamClick" Background="#28a745" Foreground="White" Padding="16,10" FontSize="15" FontWeight="Bold"/>
             </StackPanel>
-        </ScrollViewer>
 
+            <!-- 2. GEÇMİŞ SINAVLARIM PANELİ -->
+            <StackPanel x:Name="PastExamsPanel" Spacing="12" IsVisible="False">
+                <TextBlock Text="Tamamladığım Sınavlar ve Notlarım" Foreground="#4ec9b0" FontSize="20" FontWeight="Bold"/>
+                <TextBlock x:Name="TxtPastExamsStatus" Text="" Foreground="#9d9d9d" FontSize="13"/>
+
+                <ListBox x:Name="PastExamsListBox" Height="380" Background="#252526" Foreground="White">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:ExamResult">
+                            <Border Background="#2d2d30" CornerRadius="6" Padding="12" Margin="0,0,0,8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="{Binding ExamTitle}" Foreground="White" FontWeight="Bold" FontSize="16"/>
+                                        <TextBlock Text="{Binding SubmittedAt, StringFormat='Teslim Tarihi: {0:dd.MM.yyyy HH:mm}'}" Foreground="#9d9d9d" FontSize="12"/>
+                                        <TextBlock Text="{Binding CorrectCount, StringFormat='Doğru Soru Sayısı: {0}'}" Foreground="#ce9178" FontSize="12"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="4">
+                                        <TextBlock Text="{Binding Score, StringFormat='Puan: {0:F0}'}" Foreground="#4ec9b0" FontWeight="Bold" FontSize="20" HorizontalAlignment="Right"/>
+                                        <Border Background="#1e4620" CornerRadius="4" Padding="6,2">
+                                            <TextBlock Text="TAMAMLANDI" Foreground="#4ec9b0" FontSize="10" FontWeight="Bold"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
+
+            <!-- 3. SINAV ÇÖZME PANELİ -->
+            <ScrollViewer x:Name="TakeExamPanel" IsVisible="False">
+                <StackPanel Spacing="12">
+                    <Border Background="#252526" Padding="12" CornerRadius="6">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock x:Name="TxtExamTitleHeader" Foreground="#4ec9b0" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="Kalan Süre:" Foreground="#9d9d9d" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="TxtTimer" Text="00:00" Foreground="#4ec9b0" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <ListBox x:Name="ExamQuestionsTakeListBox" Background="#252526" Foreground="White">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:Question">
+                                <Border Background="#2d2d30" CornerRadius="6" Padding="12" Margin="0,0,0,10">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="{Binding QuestionText}" Foreground="White" FontWeight="Bold" FontSize="15" TextWrapping="Wrap"/>
+                                        
+                                        <!-- ÇOKTAN SEÇMELİ ŞIKLAR -->
+                                        <StackPanel Tag="MC_Panel" Spacing="6">
+                                            <RadioButton Content="{Binding OptionA, StringFormat='A) {0}'}" GroupName="{Binding Id}" Tag="A"/>
+                                            <RadioButton Content="{Binding OptionB, StringFormat='B) {0}'}" GroupName="{Binding Id}" Tag="B"/>
+                                            <RadioButton Content="{Binding OptionC, StringFormat='C) {0}'}" GroupName="{Binding Id}" Tag="C"/>
+                                            <RadioButton Content="{Binding OptionD, StringFormat='D) {0}'}" GroupName="{Binding Id}" Tag="D"/>
+                                        </StackPanel>
+
+                                        <!-- KLASİK SORU CEVAP KUTUSU -->
+                                        <StackPanel Tag="Classic_Panel" Spacing="4">
+                                            <TextBlock Text="Cevabınız:" Foreground="#9d9d9d" FontSize="13"/>
+                                            <TextBox Tag="{Binding Id}"
+                                                     PlaceholderText="Cevabınızı buraya yazınız..."
+                                                     Background="#1e1e1e"
+                                                     Foreground="White"
+                                                     BorderBrush="#555555"
+                                                     BorderThickness="1"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Button Content="Sınavı Bitir ve Gönder"
+                            Click="OnSubmitExamClick"
+                            Background="#0e639c" Foreground="White"
+                            HorizontalAlignment="Right" Padding="16,8" CornerRadius="4"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
     </Grid>
 </UserControl>

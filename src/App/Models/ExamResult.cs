@@ -12,5 +12,6 @@ namespace App.Models
         public int CorrectCount { get; set; }
         public int TotalQuestions { get; set; }
         public DateTime SubmittedAt { get; set; } = DateTime.Now;
+        public string Details { get; set; } = string.Empty;
     }
 }

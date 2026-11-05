@@ -1,8 +1,8 @@
-
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using App.Services;
+using System;
 
 namespace App.Views
 {
@@ -21,31 +21,42 @@ namespace App.Views
 
         private void OnLoginClick(object? sender, RoutedEventArgs e)
         {
-            string username = UsernameBox.Text ?? "";
-            string password = PasswordBox.Text ?? "";
-
-            var user = _authService.Authenticate(username, password);
-
-            if (user != null)
+            try
             {
-                if (user.Role == "Teacher")
+                string username = UsernameBox.Text ?? "";
+                string password = PasswordBox.Text ?? "";
+
+                var user = _authService.Authenticate(username, password);
+
+                if (user != null)
                 {
-                    Content = new TeacherView();
-                }
-                else if (user.Role == "Student")
-                {
-                    Content = new StudentView(user);
+                    if (user.Role == "Teacher")
+                    {
+                        Console.WriteLine(">>> TeacherView yükleniyor...");
+                        Content = new TeacherView();
+                    }
+                    else if (user.Role == "Student")
+                    {
+                        Console.WriteLine(">>> StudentView yükleniyor...");
+                        Content = new StudentView(user);
+                    }
+                    else
+                    {
+                        StatusMessage.Foreground = Brushes.Red;
+                        StatusMessage.Text = "Geçersiz kullanıcı rolü.";
+                    }
                 }
                 else
                 {
                     StatusMessage.Foreground = Brushes.Red;
-                    StatusMessage.Text = "Geçersiz kullanıcı rolü.";
+                    StatusMessage.Text = "Hatalı kullanıcı adı veya şifre!";
                 }
             }
-            else
+            catch (Exception ex)
             {
+                Console.WriteLine(">>> GİRİŞ SONRASI PATLAMA: " + ex);
                 StatusMessage.Foreground = Brushes.Red;
-                StatusMessage.Text = "Hatalı kullanıcı adı veya şifre!";
+                StatusMessage.Text = "Hata: " + ex.Message;
             }
         }
 

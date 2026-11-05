@@ -13,5 +13,6 @@ namespace App.Models
 
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public int QuestionCount { get; set; }
+        public int DurationMinutes { get; set; } = 15; // Varsayılan 15 dakika
     }
 }

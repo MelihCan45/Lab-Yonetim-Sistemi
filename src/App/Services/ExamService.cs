@@ -248,36 +248,113 @@ namespace App.Services
 
             return command.ExecuteNonQuery() > 0;
         }
-
-// Eğitmen ekranı için tamamlanan tüm sınav sonuçlarını getirir
+        // TeacherView için beklenen metot adı: GetAllExamResults
         public List<ExamResult> GetAllExamResults()
         {
             var list = new List<ExamResult>();
             using var connection = DatabaseHelper.GetConnection();
-            using var command = connection.CreateCommand();
+            connection.Open();
 
-            command.CommandText = @"
-                SELECT Id, ExamId, StudentName, ExamTitle, Score, CorrectCount, TotalQuestions, SubmittedAt
-                FROM ExamResults
-                ORDER BY Id DESC;
-            ";
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = @"
+                SELECT Id, ExamId, ExamTitle, StudentName, Score, CorrectCount, TotalQuestions, SubmittedAt, Details 
+                FROM ExamResults 
+                ORDER BY Id DESC;";
 
-            using var reader = command.ExecuteReader();
+            using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
                 list.Add(new ExamResult
                 {
-                    Id = reader.GetInt32(0),
-                    ExamId = reader.GetInt32(1),
-                    StudentName = reader.GetString(2),
-                    ExamTitle = reader.GetString(3),
-                    Score = reader.GetDouble(4),
-                    CorrectCount = reader.GetInt32(5),
-                    TotalQuestions = reader.GetInt32(6),
-                    SubmittedAt = DateTime.Parse(reader.GetString(7))
+                    Id = Convert.ToInt32(reader["Id"]),
+                    ExamId = Convert.ToInt32(reader["ExamId"]),
+                    ExamTitle = reader["ExamTitle"]?.ToString() ?? "",
+                    StudentName = reader["StudentName"]?.ToString() ?? "",
+                    Score = Convert.ToDouble(reader["Score"]),
+                    CorrectCount = Convert.ToInt32(reader["CorrectCount"]),
+                    TotalQuestions = Convert.ToInt32(reader["TotalQuestions"]),
+                    SubmittedAt = Convert.ToDateTime(reader["SubmittedAt"]),
+                    Details = reader["Details"] != DBNull.Value ? reader["Details"]?.ToString() ?? "" : ""
                 });
             }
+
             return list;
         }
+
+        // StudentView için beklenen metot: GetResultsByStudent
+        public List<ExamResult> GetResultsByStudent(string studentName)
+        {
+            var list = new List<ExamResult>();
+            try
+            {
+                using var connection = DatabaseHelper.GetConnection();
+                connection.Open();
+
+                // Kolon yoksa sorgunun patlamaması için garantiye al
+                try
+                {
+                    using var alterCmd = connection.CreateCommand();
+                    alterCmd.CommandText = "ALTER TABLE ExamResults ADD COLUMN Details TEXT;";
+                    alterCmd.ExecuteNonQuery();
+                }
+                catch { }
+
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = @"
+                    SELECT Id, ExamId, ExamTitle, StudentName, Score, CorrectCount, TotalQuestions, SubmittedAt, Details 
+                    FROM ExamResults 
+                    WHERE StudentName = @StudentName 
+                    ORDER BY Id DESC;";
+                cmd.Parameters.AddWithValue("@StudentName", studentName ?? "");
+
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    var item = new ExamResult
+                    {
+                        Id = reader["Id"] != DBNull.Value ? Convert.ToInt32(reader["Id"]) : 0,
+                        ExamId = reader["ExamId"] != DBNull.Value ? Convert.ToInt32(reader["ExamId"]) : 0,
+                        ExamTitle = reader["ExamTitle"] != DBNull.Value ? reader["ExamTitle"].ToString() ?? "" : "",
+                        StudentName = reader["StudentName"] != DBNull.Value ? reader["StudentName"].ToString() ?? "" : "",
+                        Score = reader["Score"] != DBNull.Value ? Convert.ToDouble(reader["Score"]) : 0,
+                        CorrectCount = reader["CorrectCount"] != DBNull.Value ? Convert.ToInt32(reader["CorrectCount"]) : 0,
+                        TotalQuestions = reader["TotalQuestions"] != DBNull.Value ? Convert.ToInt32(reader["TotalQuestions"]) : 0
+                    };
+
+                    if (reader["SubmittedAt"] != DBNull.Value)
+                    {
+                        if (DateTime.TryParse(reader["SubmittedAt"].ToString(), out var dt))
+                            item.SubmittedAt = dt;
+                        else
+                            item.SubmittedAt = DateTime.Now;
+                    }
+                    else
+                    {
+                        item.SubmittedAt = DateTime.Now;
+                    }
+
+                    try
+                    {
+                        item.Details = reader["Details"] != DBNull.Value ? reader["Details"].ToString() ?? "" : "";
+                    }
+                    catch
+                    {
+                        item.Details = "";
+                    }
+
+                    list.Add(item);
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($">>> HATA (GetResultsByStudent): {ex.Message}");
+            }
+
+            return list;
+        }
+        
+
+        
     }
+    
 }
