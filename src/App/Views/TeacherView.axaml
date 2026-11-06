@@ -11,14 +11,21 @@
                 Padding="15"
                 Grid.Row="0">
 
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Lab Yönetim Sistemi - Eğitmen Paneli"
-                           Foreground="White"
-                           FontSize="18"
-                           FontWeight="Bold"
-                           VerticalAlignment="Center"/>
+            <Grid ColumnDefinitions="*,Auto,Auto">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="Lab Yönetim Sistemi - Eğitmen Paneli"
+                               Foreground="White"
+                               FontSize="18"
+                               FontWeight="Bold"/>
+                    <!-- SUNUCU IP BİLGİSİ (AĞ İSTERİ İÇİN) -->
+                    <TextBlock x:Name="TxtServerIp"
+                               Text="Sunucu Durumu: Başlatılıyor..."
+                               Foreground="#4ec9b0"
+                               FontSize="12"
+                               Margin="0,2,0,0"/>
+                </StackPanel>
 
-                <Button Grid.Column="1"
+                <Button Grid.Column="2"
                         Content="Çıkış Yap"
                         Click="OnLogoutClick"
                         Background="#c75450"

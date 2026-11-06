@@ -49,9 +49,13 @@ namespace App.Views
             _examService = new ExamService();
             _logService = new LogService();
 
+            // --- AĞ SUNUCUSUNU BAŞLAT (2. İSTER İÇİN) ---
+            NetworkService.StartServer(5000);
+            string localIp = NetworkService.GetLocalIPAddress();
+            TxtServerIp.Text = $"Sunucu Aktif (LAN IP: {localIp}:5000)";
+
             ShowScreen(Screen.Welcome);
         }
-
         private void ShowScreen(Screen screen)
         {
             _current = screen;

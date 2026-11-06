@@ -21,20 +21,36 @@
             </Grid>
         </Border>
 
-        <!-- ÜST SEKME MENÜSÜ -->
+       <!-- ÜST SEKME MENÜSÜ -->
         <Border Grid.Row="1" Background="#2d2d30" Padding="15,8">
-            <StackPanel Orientation="Horizontal" Spacing="10">
-                <Button x:Name="BtnTabActiveExams" Content="Aktif Sınavlar"
-                        Click="OnActiveExamsTabClick"
-                        Background="#0e639c" Foreground="White"
-                        Padding="14,6" CornerRadius="4"/>
-                <Button x:Name="BtnTabPastExams" Content="Geçmiş Sınavlarım"
-                        Click="OnPastExamsTabClick"
-                        Background="#333333" Foreground="White"
-                        Padding="14,6" CornerRadius="4"/>
-            </StackPanel>
-        </Border>
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
+                    <Button x:Name="BtnTabActiveExams" Content="Aktif Sınavlar"
+                            Click="OnActiveExamsTabClick"
+                            Background="#0e639c" Foreground="White"
+                            Padding="14,6" CornerRadius="4"/>
+                    <Button x:Name="BtnTabPastExams" Content="Geçmiş Sınavlarım"
+                            Click="OnPastExamsTabClick"
+                            Background="#333333" Foreground="White"
+                            Padding="14,6" CornerRadius="4"/>
+                </StackPanel>
 
+                <!-- SUNUCU IP GİRİŞ ALANI (AĞ İSTERİ İÇİN) -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="Sunucu IP:" Foreground="#9cdcfe" VerticalAlignment="Center" FontSize="12"/>
+                    <TextBox x:Name="TxtServerIpInput"
+                             Text="127.0.0.1"
+                             Width="120"
+                             Height="28"
+                             Padding="4,2"
+                             FontSize="12"
+                             Background="#1e1e1e"
+                             Foreground="White"
+                             BorderBrush="#555555"
+                             CornerRadius="4"/>
+                </StackPanel>
+            </Grid>
+        </Border>
         <!-- İÇERİK ALANI -->
         <Grid Grid.Row="2" Margin="20">
             <!-- 1. AKTİF SINAVLAR LİSTESİ PANELİ -->

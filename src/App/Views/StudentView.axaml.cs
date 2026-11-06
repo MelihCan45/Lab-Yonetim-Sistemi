@@ -7,6 +7,7 @@ using App.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace App.Views
 {
@@ -40,10 +41,33 @@ namespace App.Views
             LoadPublishedExams();
         }
 
-        private void LoadPublishedExams()
+        private async void LoadPublishedExams()
         {
-            var allExams = _examService.GetAllExams();
-            var publishedExams = allExams.Where(e => e.Status == "Published").ToList();
+            string serverIp = TxtServerIpInput?.Text?.Trim() ?? "127.0.0.1";
+            List<Exam> publishedExams = new List<Exam>();
+
+            // 1. Önce Ağ Üzerinden Sunucudan (Eğitmenden) Sınavları İste
+            try
+            {
+                string jsonResponse = await NetworkService.SendRequestAsync(serverIp, 5000, "GET_EXAMS");
+                if (!string.IsNullOrEmpty(jsonResponse))
+                {
+                    var examsFromNetwork = System.Text.Json.JsonSerializer.Deserialize<List<Exam>>(jsonResponse);
+                    if (examsFromNetwork != null)
+                    {
+                        publishedExams = examsFromNetwork.Where(e => e.Status == "Published").ToList();
+                    }
+                }
+            }
+            catch { }
+
+            // 2. Eğer Ağ İsteği Boş Döndüyse (Yedek Mantık): Yerel DB'den Oku
+            if (publishedExams.Count == 0)
+            {
+                var allExams = _examService.GetAllExams();
+                publishedExams = allExams.Where(e => e.Status == "Published").ToList();
+            }
+
             ActiveExamsListBox.ItemsSource = publishedExams;
 
             if (publishedExams.Count == 0)
@@ -268,11 +292,19 @@ namespace App.Views
                 Details = allDetails
             };
 
-            // Veritabanına kaydet
-            _examService.SaveExamResult(result);
+            // 1. Önce Ağ Üzerinden Eğitmen Bilgisayarına Gönder (2. İster)
+            string serverIp = TxtServerIpInput?.Text?.Trim() ?? "127.0.0.1";
+            string resultJson = System.Text.Json.JsonSerializer.Serialize(result);
+            
+            Task.Run(async () =>
+            {
+                await NetworkService.SendRequestAsync(serverIp, 5000, "SUBMIT_RESULT", resultJson);
+            });
 
-            // Log kütüğüne yaz (detaylı format)
+            // 2. Yerel Veritabanı ve Log Dosyasına Kaydet
+            _examService.SaveExamResult(result);
             _logService.SinavGonderimKaydet(studentName, $"{_currentExam.Title} -> {allDetails}", (int)score);
+            
 
             TakeExamPanel.IsVisible = false;
             ExamListPanel.IsVisible = true;
