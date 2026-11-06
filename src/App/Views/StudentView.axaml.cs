@@ -19,6 +19,9 @@ namespace App.Views
         private readonly User? _currentUser;
         private List<Question> _currentQuestions = new();
 
+        // Sadece sunucudan (eğitmenden) gelen sınavlar
+        private List<Exam> _networkExams = new();
+
         // Geri sayım sayacı değişkenleri
         private DispatcherTimer? _examTimer;
         private TimeSpan _remainingTime;
@@ -43,34 +46,43 @@ namespace App.Views
 
         private async void LoadPublishedExams()
         {
-            string serverIp = TxtServerIpInput?.Text?.Trim() ?? "127.0.0.1";
-            List<Exam> publishedExams = new List<Exam>();
+            string serverIp = TxtServerIpInput?.Text?.Trim() ?? "";
+            _networkExams = new List<Exam>();
 
-            // 1. Önce Ağ Üzerinden Sunucudan (Eğitmenden) Sınavları İste
+            if (string.IsNullOrWhiteSpace(serverIp))
+            {
+                ActiveExamsListBox.ItemsSource = null;
+                TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
+                TxtStudentStatus.Text = "Sınavları görmek için eğitmenin IP adresini girin.";
+                return;
+            }
+
             try
             {
                 string jsonResponse = await NetworkService.SendRequestAsync(serverIp, 5000, "GET_EXAMS");
-                if (!string.IsNullOrEmpty(jsonResponse))
+
+                if (string.IsNullOrEmpty(jsonResponse))
+                    throw new Exception("Sunucudan yanıt alınamadı.");
+
+                var examsFromNetwork = System.Text.Json.JsonSerializer.Deserialize<List<Exam>>(jsonResponse);
+                if (examsFromNetwork != null)
                 {
-                    var examsFromNetwork = System.Text.Json.JsonSerializer.Deserialize<List<Exam>>(jsonResponse);
-                    if (examsFromNetwork != null)
-                    {
-                        publishedExams = examsFromNetwork.Where(e => e.Status == "Published").ToList();
-                    }
+                    _networkExams = examsFromNetwork.Where(e => e.Status == "Published").ToList();
                 }
             }
-            catch { }
-
-            // 2. Eğer Ağ İsteği Boş Döndüyse (Yedek Mantık): Yerel DB'den Oku
-            if (publishedExams.Count == 0)
+            catch
             {
-                var allExams = _examService.GetAllExams();
-                publishedExams = allExams.Where(e => e.Status == "Published").ToList();
+                // Sunucuya ulaşılamadı: hiçbir sınav gösterme (yerel DB'ye düşme yok)
+                _networkExams = new List<Exam>();
+                ActiveExamsListBox.ItemsSource = null;
+                TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
+                TxtStudentStatus.Text = "Eğitmen sunucusuna bağlanılamadı. IP adresini kontrol edin.";
+                return;
             }
 
-            ActiveExamsListBox.ItemsSource = publishedExams;
+            ActiveExamsListBox.ItemsSource = _networkExams;
 
-            if (publishedExams.Count == 0)
+            if (_networkExams.Count == 0)
             {
                 TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
                 TxtStudentStatus.Text = "Şu an aktif yayınlanmış bir sınav bulunmuyor.";
@@ -81,37 +93,86 @@ namespace App.Views
             }
         }
 
-        private void OnStartExamClick(object? sender, RoutedEventArgs e)
+        private async void OnStartExamClick(object? sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.Tag is int examId)
             {
-                var exams = _examService.GetAllExams();
-                _currentExam = exams.FirstOrDefault(x => x.Id == examId);
+                string serverIp = TxtServerIpInput?.Text?.Trim() ?? "";
 
-                if (_currentExam != null)
+                // Sunucu hâlâ erişilebilir mi ve sınav hâlâ yayında mı? (IP sonradan değiştirilmiş olabilir)
+                List<Exam>? freshExams = null;
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(serverIp))
+                        throw new Exception();
+
+                    string check = await NetworkService.SendRequestAsync(serverIp, 5000, "GET_EXAMS");
+                    if (string.IsNullOrEmpty(check))
+                        throw new Exception();
+
+                    freshExams = System.Text.Json.JsonSerializer.Deserialize<List<Exam>>(check);
+                    if (freshExams == null)
+                        throw new Exception();
+                }
+                catch
+                {
+                    _networkExams = new List<Exam>();
+                    ActiveExamsListBox.ItemsSource = null;
+                    TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
+                    TxtStudentStatus.Text = "Eğitmen sunucusuna ulaşılamıyor. Sınava girilemez.";
+                    return;
+                }
+
+                _networkExams = freshExams.Where(x => x.Status == "Published").ToList();
+                _currentExam = _networkExams.FirstOrDefault(x => x.Id == examId);
+
+                if (_currentExam == null)
+                {
+                    ActiveExamsListBox.ItemsSource = _networkExams;
+                    TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
+                    TxtStudentStatus.Text = "Bu sınav artık aktif değil.";
+                    return;
+                }
+
+                // Soruları önce sunucudan iste
+                _currentQuestions = new List<Question>();
+                try
+                {
+                    string qJson = await NetworkService.SendRequestAsync(serverIp, 5000, "GET_QUESTIONS", examId.ToString());
+                    if (!string.IsNullOrEmpty(qJson))
+                    {
+                        var qFromNetwork = System.Text.Json.JsonSerializer.Deserialize<List<Question>>(qJson);
+                        if (qFromNetwork != null)
+                            _currentQuestions = qFromNetwork;
+                    }
+                }
+                catch { }
+
+                // Sunucu GET_QUESTIONS desteklemiyorsa yerel DB'den oku (yedek)
+                if (_currentQuestions.Count == 0)
                 {
                     _currentQuestions = _examService.GetQuestionsForExam(examId);
-
-                    if (_currentQuestions.Count == 0)
-                    {
-                        TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
-                        TxtStudentStatus.Text = "Bu sınava henüz soru eklenmemiş.";
-                        return;
-                    }
-
-                    TxtExamTitleHeader.Text = _currentExam.Title;
-                    ExamQuestionsTakeListBox.ItemsSource = _currentQuestions;
-
-                    ExamListPanel.IsVisible = false;
-                    TakeExamPanel.IsVisible = true;
-
-                    // Arayüz elemanları oluştuktan sonra soru türüne göre panelleri ayarla
-                    Dispatcher.UIThread.Post(AdjustQuestionControls, DispatcherPriority.Loaded);
-
-                    // Sınav süresini başlat (varsayılan 15 dk)
-                    int durationMinutes = _currentExam.DurationMinutes > 0 ? _currentExam.DurationMinutes : 15;
-                    StartTimer(durationMinutes);
                 }
+
+                if (_currentQuestions.Count == 0)
+                {
+                    TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
+                    TxtStudentStatus.Text = "Bu sınava henüz soru eklenmemiş.";
+                    return;
+                }
+
+                TxtExamTitleHeader.Text = _currentExam.Title;
+                ExamQuestionsTakeListBox.ItemsSource = _currentQuestions;
+
+                ExamListPanel.IsVisible = false;
+                TakeExamPanel.IsVisible = true;
+
+                // Arayüz elemanları oluştuktan sonra soru türüne göre panelleri ayarla
+                Dispatcher.UIThread.Post(AdjustQuestionControls, DispatcherPriority.Loaded);
+
+                // Sınav süresini başlat (varsayılan 15 dk)
+                int durationMinutes = _currentExam.DurationMinutes > 0 ? _currentExam.DurationMinutes : 15;
+                StartTimer(durationMinutes);
             }
         }
 
@@ -295,7 +356,7 @@ namespace App.Views
             // 1. Önce Ağ Üzerinden Eğitmen Bilgisayarına Gönder (2. İster)
             string serverIp = TxtServerIpInput?.Text?.Trim() ?? "127.0.0.1";
             string resultJson = System.Text.Json.JsonSerializer.Serialize(result);
-            
+
             Task.Run(async () =>
             {
                 await NetworkService.SendRequestAsync(serverIp, 5000, "SUBMIT_RESULT", resultJson);
@@ -304,7 +365,7 @@ namespace App.Views
             // 2. Yerel Veritabanı ve Log Dosyasına Kaydet
             _examService.SaveExamResult(result);
             _logService.SinavGonderimKaydet(studentName, $"{_currentExam.Title} -> {allDetails}", (int)score);
-            
+
 
             TakeExamPanel.IsVisible = false;
             ExamListPanel.IsVisible = true;
@@ -322,6 +383,7 @@ namespace App.Views
 
             LoadPublishedExams();
         }
+
         private void OnActiveExamsTabClick(object? sender, RoutedEventArgs e)
         {
             BtnTabActiveExams.Background = Avalonia.Media.Brush.Parse("#0e639c");
@@ -363,6 +425,7 @@ namespace App.Views
                 Console.WriteLine($">>> HATA (OnPastExamsTabClick): {ex.Message}");
             }
         }
+
         private void OnLogoutClick(object? sender, RoutedEventArgs e)
         {
             StopTimer();

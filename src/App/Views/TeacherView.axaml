@@ -3,6 +3,37 @@
              xmlns:models="using:App.Models"
              x:Class="App.Views.TeacherView">
 
+    <UserControl.Styles>
+
+        <!-- TextBox: normal, hover ve focus durumlarında koyu arka plan -->
+        <Style Selector="TextBox">
+            <Setter Property="Background" Value="#2D2D30"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#555555"/>
+            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="SelectionBrush" Value="#264F78"/>
+        </Style>
+
+        <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#2D2D30"/>
+            <Setter Property="BorderBrush" Value="#007acc"/>
+        </Style>
+
+        <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#2D2D30"/>
+            <Setter Property="BorderBrush" Value="#007acc"/>
+        </Style>
+
+        <!-- ComboBox için aynı sorun olabilir -->
+        <Style Selector="ComboBox /template/ Border#Background">
+            <Setter Property="Background" Value="#2D2D30"/>
+        </Style>
+        <Style Selector="ComboBox:pointerover /template/ Border#Background">
+            <Setter Property="Background" Value="#3e3e42"/>
+        </Style>
+
+    </UserControl.Styles>
+
     <Grid Background="#1e1e1e"
           RowDefinitions="Auto,Auto,*">
 

@@ -7,6 +7,27 @@
              x:Class="App.Views.StudentView"
              Background="#1e1e1e">
 
+    <!-- TÜM TEXTBOX'LAR İÇİN KOYU ARKAPLAN / BEYAZ YAZI (Fluent tema override) -->
+    <UserControl.Styles>
+        <Style Selector="TextBox">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="CaretBrush" Value="White" />
+            <Setter Property="SelectionBrush" Value="#0e639c" />
+        </Style>
+        <Style Selector="TextBox /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#1e1e1e" />
+            <Setter Property="BorderBrush" Value="#555555" />
+        </Style>
+        <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#1e1e1e" />
+            <Setter Property="BorderBrush" Value="#0e639c" />
+        </Style>
+        <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#1e1e1e" />
+            <Setter Property="BorderBrush" Value="#0e639c" />
+        </Style>
+    </UserControl.Styles>
+
     <Grid RowDefinitions="Auto,Auto,*">
         <!-- ÜST BAŞLIK & ÇIKIŞ -->
         <Border Grid.Row="0" Background="#252526" Padding="15,10">
@@ -21,7 +42,7 @@
             </Grid>
         </Border>
 
-       <!-- ÜST SEKME MENÜSÜ -->
+        <!-- ÜST SEKME MENÜSÜ -->
         <Border Grid.Row="1" Background="#2d2d30" Padding="15,8">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10">
@@ -46,11 +67,14 @@
                              FontSize="12"
                              Background="#1e1e1e"
                              Foreground="White"
+                             CaretBrush="White"
+                             SelectionBrush="#0e639c"
                              BorderBrush="#555555"
                              CornerRadius="4"/>
                 </StackPanel>
             </Grid>
         </Border>
+
         <!-- İÇERİK ALANI -->
         <Grid Grid.Row="2" Margin="20">
             <!-- 1. AKTİF SINAVLAR LİSTESİ PANELİ -->
@@ -126,7 +150,7 @@
                                 <Border Background="#2d2d30" CornerRadius="6" Padding="12" Margin="0,0,0,10">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="{Binding QuestionText}" Foreground="White" FontWeight="Bold" FontSize="15" TextWrapping="Wrap"/>
-                                        
+
                                         <!-- ÇOKTAN SEÇMELİ ŞIKLAR -->
                                         <StackPanel Tag="MC_Panel" Spacing="6">
                                             <RadioButton Content="{Binding OptionA, StringFormat='A) {0}'}" GroupName="{Binding Id}" Tag="A"/>
@@ -142,6 +166,8 @@
                                                      PlaceholderText="Cevabınızı buraya yazınız..."
                                                      Background="#1e1e1e"
                                                      Foreground="White"
+                                                     CaretBrush="White"
+                                                     SelectionBrush="#0e639c"
                                                      BorderBrush="#555555"
                                                      BorderThickness="1"/>
                                         </StackPanel>
