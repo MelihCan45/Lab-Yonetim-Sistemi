@@ -65,7 +65,7 @@ namespace App.Services
 
             using var reader = command.ExecuteReader();
 
-            while (reader.Read())
+            while (reader.Read()) // SQL sorgusunun döndürdüğü tüm satırları tek tek okuyup exam nesnelerine dönüştürerek exams listesine ekler.
             {
                 exams.Add(new Exam
                 {
@@ -162,7 +162,7 @@ namespace App.Services
 
             using var reader = command.ExecuteReader();
 
-            while (reader.Read())
+            while (reader.Read()) // ID si eşleşen soruları sınava ekler.
             {
                 questionIds.Add(reader.GetInt32(0));
             }
@@ -248,7 +248,7 @@ namespace App.Services
 
             return command.ExecuteNonQuery() > 0;
         }
-        // TeacherView için beklenen metot adı: GetAllExamResults
+        // TeacherView için beklenen metot adı
         public List<ExamResult> GetAllExamResults()
         {
             var list = new List<ExamResult>();
@@ -281,7 +281,7 @@ namespace App.Services
             return list;
         }
 
-        // StudentView için beklenen metot: GetResultsByStudent
+        // StudentView için beklenen metot
         public List<ExamResult> GetResultsByStudent(string studentName)
         {
             var list = new List<ExamResult>();
@@ -290,7 +290,7 @@ namespace App.Services
                 using var connection = DatabaseHelper.GetConnection();
                 connection.Open();
 
-                // Kolon yoksa sorgunun patlamaması için garantiye al
+                // Kolon yoksa sorgunun patlamaması için garantiye aldık.
                 try
                 {
                     using var alterCmd = connection.CreateCommand();
