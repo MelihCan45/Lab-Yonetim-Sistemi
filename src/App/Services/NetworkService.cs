@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -10,11 +12,10 @@ using App.Models;
 
 namespace App.Services
 {
-    // Ağ üzerinden gönderilecek paket formatı
     public class NetworkPacket
     {
-        public string Command { get; set; } = string.Empty; // "GET_EXAMS", "GET_QUESTIONS", "SUBMIT_RESULT"
-        public string Data { get; set; } = string.Empty;    // JSON verisi veya parametre
+        public string Command { get; set; } = string.Empty;
+        public string Data { get; set; } = string.Empty;
     }
 
     public class NetworkService
@@ -23,6 +24,18 @@ namespace App.Services
         private static bool _isServerRunning = false;
         private static readonly ExamService _examService = new ExamService();
         private static readonly LogService _logService = new LogService();
+
+        // Aktif öğrencileri sunucu hafızasında tutan liste
+        private static readonly ConcurrentDictionary<string, ActiveStudentInfo> _activeStudents = new();
+
+        public static List<ActiveStudentInfo> GetActiveStudents()
+        {
+            var cutoff = DateTime.Now.AddMinutes(-2);
+            return _activeStudents.Values
+                .Where(s => s.LastSeen >= cutoff)
+                .OrderByDescending(s => s.LastSeen)
+                .ToList();
+        }
 
         // --- SUNUCU KISMI (Eğitmen Bilgisayarı İçin) ---
         public static void StartServer(int port = 5000)
@@ -36,7 +49,6 @@ namespace App.Services
                 _isServerRunning = true;
                 Console.WriteLine($">>> TCP SUNUCU BAŞLATILDI (Port: {port}) <<<");
 
-                // İstemci isteklerini arka planda dinle
                 Task.Run(ListenClientsAsync);
             }
             catch (Exception ex)
@@ -70,13 +82,14 @@ namespace App.Services
             {
                 try
                 {
+                    string clientIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "Bilinmiyor";
                     string? rawMessage = await reader.ReadLineAsync();
                     if (string.IsNullOrEmpty(rawMessage)) return;
 
                     var packet = JsonSerializer.Deserialize<NetworkPacket>(rawMessage);
                     if (packet == null) return;
 
-                    string responseJson = ProcessCommand(packet);
+                    string responseJson = ProcessCommand(packet, clientIp);
                     await writer.WriteLineAsync(responseJson);
                 }
                 catch (Exception ex)
@@ -86,10 +99,24 @@ namespace App.Services
             }
         }
 
-        private static string ProcessCommand(NetworkPacket packet)
+        private static string ProcessCommand(NetworkPacket packet, string clientIp = "")
         {
             switch (packet.Command)
             {
+                case "HEARTBEAT":
+                    var parts = (packet.Data ?? "").Split('|');
+                    string name = parts.Length > 0 && !string.IsNullOrWhiteSpace(parts[0]) ? parts[0] : "Bilinmeyen Öğrenci";
+                    string status = parts.Length > 1 ? parts[1] : "Çevrimiçi";
+
+                    _activeStudents[name] = new ActiveStudentInfo
+                    {
+                        StudentName = name,
+                        Status = status,
+                        IpAddress = clientIp,
+                        LastSeen = DateTime.Now
+                    };
+                    return "OK";
+
                 case "GET_EXAMS":
                     var exams = _examService.GetAllExams();
                     return JsonSerializer.Serialize(exams);
@@ -117,7 +144,6 @@ namespace App.Services
             }
         }
 
-        // Yerel IP Adresini Öğrenme Yardımcısı
         public static string GetLocalIPAddress()
         {
             try
@@ -141,7 +167,6 @@ namespace App.Services
             try
             {
                 using TcpClient client = new TcpClient();
-                // 3 saniye içinde bağlanamazsa zaman aşımına uğrar
                 var connectTask = client.ConnectAsync(serverIp, port);
                 if (await Task.WhenAny(connectTask, Task.Delay(3000)) != connectTask)
                 {

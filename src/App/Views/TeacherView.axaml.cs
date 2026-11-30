@@ -19,7 +19,8 @@ namespace App.Views
             Exam,
             Exams,
             Results,
-            Logs
+            Logs,
+            ActiveStudents
         }
 
         private readonly QuestionService _questionService;
@@ -67,7 +68,9 @@ namespace App.Views
             AddQuestionPanel.IsVisible = screen == Screen.Add;
             CreateExamPanel.IsVisible = screen == Screen.Exam;
             ExamsPanel.IsVisible = screen == Screen.Exams;
-
+            ActiveStudentsPanel.IsVisible = screen == Screen.ActiveStudents;
+            MenuActiveStudentsButton.Background = screen == Screen.ActiveStudents ? ActiveBrush : Brush.Parse("#174b43");
+            
             MenuResultsButton.Background =
                 screen == Screen.Results ? ActiveBrush : PassiveBrush;
 
@@ -227,7 +230,7 @@ namespace App.Views
                 // UI geçişlerinde hata fırlatmasını önle
             }
         }
-        
+
         private void OnAddQuestionClicked(object? sender, RoutedEventArgs e)
         {
             var cmbType = this.FindControl<ComboBox>("CmbQuestionType");
@@ -412,7 +415,7 @@ namespace App.Views
                     _editingExamId = null;
                 }
                 else
-                {   
+                {
                     var durationBox = this.FindControl<TextBox>("TxtExamDuration");
                     int duration = 15;
                     if (durationBox != null && int.TryParse(durationBox.Text, out int parsedDuration) && parsedDuration > 0)
@@ -487,6 +490,21 @@ namespace App.Views
 
             TxtExamStatus.Text = "Seçili sınavı düzenliyorsunuz. Soruları işaretleyip kaydedin.";
         }
-        
+        private void OnMenuActiveStudentsClicked(object? sender, RoutedEventArgs e)
+        {
+            ShowScreen(_current == Screen.ActiveStudents ? Screen.Welcome : Screen.ActiveStudents);
+        }
+
+        private void OnRefreshActiveStudentsClicked(object? sender, RoutedEventArgs e)
+        {
+            LoadActiveStudents();
+        }
+
+        private void LoadActiveStudents()
+        {
+            var activeList = NetworkService.GetActiveStudents();
+            ActiveStudentsListBox.ItemsSource = activeList;
+            TxtActiveCount.Text = $"{activeList.Count} Çevrimiçi";
+        }
     }
 }

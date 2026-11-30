@@ -12,39 +12,59 @@ namespace App.Services
         public bool CreateExam(Exam exam)
         {
             using var connection = DatabaseHelper.GetConnection();
-            using var command = connection.CreateCommand();
+            connection.Open();
 
+            // Tabloda Duration kolonu yoksa otomatik ekle
+            try
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE Exams ADD COLUMN Duration INTEGER DEFAULT 15;";
+                alterCmd.ExecuteNonQuery();
+            }
+            catch { }
+
+            using var command = connection.CreateCommand();
             command.CommandText = @"
-                INSERT INTO Exams (Title, Description, Status, CreatedAt)
-                VALUES ($title, $description, $status, $createdAt);
-            ";
+        INSERT INTO Exams (Title, Description, Status, Duration, CreatedAt)
+        VALUES ($title, $description, $status, $duration, $createdAt);
+    ";
 
             command.Parameters.AddWithValue("$title", exam.Title);
             command.Parameters.AddWithValue("$description", exam.Description);
             command.Parameters.AddWithValue("$status", exam.Status);
-            command.Parameters.AddWithValue(
-                "$createdAt", exam.CreatedAt.ToString("O"));
+            command.Parameters.AddWithValue("$duration", exam.DurationMinutes > 0 ? exam.DurationMinutes : 15);
+            command.Parameters.AddWithValue("$createdAt", exam.CreatedAt.ToString("O"));
 
             return command.ExecuteNonQuery() > 0;
         }
 
-        public int CreateExamAndGetId(Exam exam)
+       public int CreateExamAndGetId(Exam exam)
         {
             using var connection = DatabaseHelper.GetConnection();
+            connection.Open();
+
+            // Tabloda Duration kolonu yoksa otomatik ekle
+            try
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE Exams ADD COLUMN Duration INTEGER DEFAULT 15;";
+                alterCmd.ExecuteNonQuery();
+            }
+            catch { }
+
             using var command = connection.CreateCommand();
-
             command.CommandText = @"
-            INSERT INTO Exams (Title, Description, Status, CreatedAt)
-            VALUES ($title, $description, $status, $createdAt);
+                INSERT INTO Exams (Title, Description, Status, Duration, CreatedAt)
+                VALUES ($title, $description, $status, $duration, $createdAt);
 
-            SELECT last_insert_rowid();
+                SELECT last_insert_rowid();
             ";
 
             command.Parameters.AddWithValue("$title", exam.Title);
             command.Parameters.AddWithValue("$description", exam.Description);
             command.Parameters.AddWithValue("$status", exam.Status);
-            command.Parameters.AddWithValue(
-            "$createdAt", exam.CreatedAt.ToString("O"));
+            command.Parameters.AddWithValue("$duration", exam.DurationMinutes > 0 ? exam.DurationMinutes : 15);
+            command.Parameters.AddWithValue("$createdAt", exam.CreatedAt.ToString("O"));
 
             return Convert.ToInt32(command.ExecuteScalar());
         }
@@ -55,17 +75,27 @@ namespace App.Services
             var exams = new List<Exam>();
 
             using var connection = DatabaseHelper.GetConnection();
-            using var command = connection.CreateCommand();
+            connection.Open();
 
+            // Tabloda Duration kolonu yoksa sorgunun patlamaması için otomatik ekle
+            try
+            {
+                using var alterCmd = connection.CreateCommand();
+                alterCmd.CommandText = "ALTER TABLE Exams ADD COLUMN Duration INTEGER DEFAULT 15;";
+                alterCmd.ExecuteNonQuery();
+            }
+            catch { }
+
+            using var command = connection.CreateCommand();
             command.CommandText = @"
-                SELECT Id, Title, Description, Status, CreatedAt
-                FROM Exams
-                ORDER BY Id DESC;
-            ";
+        SELECT Id, Title, Description, Status, Duration, CreatedAt
+        FROM Exams
+        ORDER BY Id DESC;
+    ";
 
             using var reader = command.ExecuteReader();
 
-            while (reader.Read()) // SQL sorgusunun döndürdüğü tüm satırları tek tek okuyup exam nesnelerine dönüştürerek exams listesine ekler.
+            while (reader.Read())
             {
                 exams.Add(new Exam
                 {
@@ -75,7 +105,8 @@ namespace App.Services
                         ? string.Empty
                         : reader.GetString(2),
                     Status = reader.GetString(3),
-                    CreatedAt = DateTime.Parse(reader.GetString(4))
+                    DurationMinutes = reader.IsDBNull(4) ? 15 : reader.GetInt32(4),
+                    CreatedAt = DateTime.Parse(reader.GetString(5))
                 });
             }
 
@@ -231,12 +262,29 @@ namespace App.Services
         public bool SaveExamResult(ExamResult result)
         {
             using var connection = DatabaseHelper.GetConnection();
-            using var command = connection.CreateCommand();
+            connection.Open();
 
+            // Aynı öğrenci aynı sınavı zaten teslim ettiyse (ağ paketi veya çift tıklama) ikinci kez kaydetme
+            using (var checkCmd = connection.CreateCommand())
+            {
+                checkCmd.CommandText = @"
+            SELECT COUNT(*) FROM ExamResults 
+            WHERE ExamId = $examId AND StudentName = $studentName;";
+                checkCmd.Parameters.AddWithValue("$examId", result.ExamId);
+                checkCmd.Parameters.AddWithValue("$studentName", result.StudentName);
+
+                long existingCount = Convert.ToInt64(checkCmd.ExecuteScalar());
+                if (existingCount > 0)
+                {
+                    return true; // Zaten kayıtlı, ağdan gelen mükerrer kaydı engelle
+                }
+            }
+
+            using var command = connection.CreateCommand();
             command.CommandText = @"
-                INSERT INTO ExamResults (ExamId, StudentName, ExamTitle, Score, CorrectCount, TotalQuestions, SubmittedAt)
-                VALUES ($examId, $studentName, $examTitle, $score, $correctCount, $totalQuestions, $submittedAt);
-            ";
+        INSERT INTO ExamResults (ExamId, StudentName, ExamTitle, Score, CorrectCount, TotalQuestions, SubmittedAt, Details)
+        VALUES ($examId, $studentName, $examTitle, $score, $correctCount, $totalQuestions, $submittedAt, $details);
+    ";
 
             command.Parameters.AddWithValue("$examId", result.ExamId);
             command.Parameters.AddWithValue("$studentName", result.StudentName);
@@ -245,6 +293,7 @@ namespace App.Services
             command.Parameters.AddWithValue("$correctCount", result.CorrectCount);
             command.Parameters.AddWithValue("$totalQuestions", result.TotalQuestions);
             command.Parameters.AddWithValue("$submittedAt", result.SubmittedAt.ToString("O"));
+            command.Parameters.AddWithValue("$details", result.Details ?? "");
 
             return command.ExecuteNonQuery() > 0;
         }
@@ -352,8 +401,8 @@ namespace App.Services
 
             return list;
         }
-        
-        
+
+
     }
-    
+
 }

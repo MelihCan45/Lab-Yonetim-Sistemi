@@ -11,5 +11,8 @@ namespace App.Models
         public string OptionC { get; set; } = string.Empty;
         public string OptionD { get; set; } = string.Empty;
         public string CorrectAnswer { get; set; } = string.Empty;
+        public string StudentAnswer { get; set; } = string.Empty;
+        public bool IsClassic => QuestionType == "Classic";
+        public bool IsMultipleChoice => QuestionType != "Classic";
     }
 }

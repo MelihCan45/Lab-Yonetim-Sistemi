@@ -119,6 +119,13 @@
                             Background="#333333"
                             Foreground="White"
                             Padding="16,8"/>
+                    <Button x:Name="MenuActiveStudentsButton"
+                            Content="Aktif Öğrenciler"
+                            Click="OnMenuActiveStudentsClicked"
+                            Background="#174b43"
+                            Foreground="#4ec9b0"
+                            FontWeight="Bold"
+                            Padding="16,8"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>
@@ -318,7 +325,7 @@
                             Click="OnBackClicked"
                             Background="#555555"
                             Foreground="White"/>
-                            
+
                     <Button Content="Soruyu Kaydet"
                             Click="OnAddQuestionClicked"
                             Background="#007acc"
@@ -327,7 +334,7 @@
             </StackPanel>
         </ScrollViewer>
 
-        
+
         <!-- EKRAN 3: SINAV OLUŞTUR / SORULARI DÜZENLE -->
         <ScrollViewer x:Name="CreateExamPanel"
                       Grid.Row="2"
@@ -362,12 +369,12 @@
                          MinHeight="80"
                          PlaceholderText="Sınav hakkında kısa bir açıklama yazın"/>
                 <TextBlock Text="Sınav Süresi (Dakika):"
-                         Foreground="White"/> 
+                           Foreground="White"/>
                 <TextBox x:Name="TxtExamDuration"
                          Background="#2D2D30"
                          Foreground="White"
                          Text="15"
-                         PlaceholderText="Örn. 20"/> 
+                         PlaceholderText="Örn. 20"/>
                 <Border Background="#252526"
                         CornerRadius="8"
                         Padding="12"
@@ -565,7 +572,7 @@
             </StackPanel>
         </ScrollViewer>
 
-       <!-- EKRAN 5: SINAV SONUÇLARI -->
+        <!-- EKRAN 5: SINAV SONUÇLARI -->
         <ScrollViewer x:Name="ResultsPanel" Grid.Row="2" IsVisible="False">
             <StackPanel Margin="20" Spacing="12" MaxWidth="800" HorizontalAlignment="Left">
                 <TextBlock Text="Öğrenci Sınav Sonuçları" Foreground="#4ec9b0" FontSize="22" FontWeight="Bold"/>
@@ -579,22 +586,22 @@
                                         <TextBlock Text="{Binding StudentName}" Foreground="White" FontWeight="Bold" FontSize="16"/>
                                         <TextBlock Text="{Binding ExamTitle, StringFormat='Sınav: {0}'}" Foreground="#9cdcfe" FontSize="13"/>
                                         <TextBlock Text="{Binding SubmittedAt, StringFormat='Tarih: {0:dd.MM.yyyy HH:mm}'}" Foreground="#9d9d9d" FontSize="12"/>
-                                        
+
                                         <!-- ÖĞRENCİNİN VERDİĞİ CEVAPLAR DETAY KUTUSU -->
-                                        <Border Background="#1e1e1e" 
-                                                CornerRadius="4" 
-                                                Padding="8" 
+                                        <Border Background="#1e1e1e"
+                                                CornerRadius="4"
+                                                Padding="8"
                                                 Margin="0,6,0,0"
                                                 IsVisible="{Binding Details, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                                             <StackPanel Spacing="2">
-                                                <TextBlock Text="Öğrencinin Yanıtları:" 
-                                                           Foreground="#85c46c" 
-                                                           FontSize="11" 
+                                                <TextBlock Text="Öğrencinin Yanıtları:"
+                                                           Foreground="#85c46c"
+                                                           FontSize="11"
                                                            FontWeight="Bold"/>
-                                                <TextBlock Text="{Binding Details}" 
-                                                           Foreground="#dcdcaa" 
-                                                           FontSize="12" 
-                                                           TextWrapping="Wrap" 
+                                                <TextBlock Text="{Binding Details}"
+                                                           Foreground="#dcdcaa"
+                                                           FontSize="12"
+                                                           TextWrapping="Wrap"
                                                            MaxWidth="550"/>
                                             </StackPanel>
                                         </Border>
@@ -615,7 +622,7 @@
         </ScrollViewer>
 
         <!-- EKRAN 6: SINAV LOGLARI (PDF Şartname İsteri) -->
-       
+
         <ScrollViewer x:Name="LogsPanel" Grid.Row="2" IsVisible="False">
             <StackPanel Margin="20" Spacing="12" MaxWidth="800" HorizontalAlignment="Left">
                 <TextBlock Text="Sınav Teslim ve Sistem Logları" Foreground="#4ec9b0" FontSize="22" FontWeight="Bold"/>
@@ -650,7 +657,7 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
-        
+
         <!-- SORU SİLME ONAY PENCERESİ -->
         <Border x:Name="ConfirmOverlay"
                 Grid.Row="0"
@@ -706,6 +713,48 @@
                 </StackPanel>
             </Border>
         </Border>
+        <!-- EKRAN 7: AKTİF ÖĞRENCİLER (CANLI AĞ İZLEME) -->
+        <ScrollViewer x:Name="ActiveStudentsPanel" Grid.Row="2" IsVisible="False">
+            <StackPanel Margin="20" Spacing="12" MaxWidth="800" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock Text="Labdaki Aktif Öğrenciler (Canlı)" Foreground="#4ec9b0" FontSize="22" FontWeight="Bold"/>
+                    <Border Background="#174b43" CornerRadius="12" Padding="10,4" VerticalAlignment="Center">
+                        <TextBlock x:Name="TxtActiveCount" Text="0 Çevrimiçi" Foreground="#4ec9b0" FontSize="12" FontWeight="Bold"/>
+                    </Border>
+                </StackPanel>
 
+                <TextBlock Text="Öğrenci bilgisayarlarından son 2 dakika içinde sinyal gönderen oturumlar otomatik listelenir." Foreground="#9d9d9d" FontSize="13"/>
+
+                <ListBox x:Name="ActiveStudentsListBox" Height="380" Background="#252526" Foreground="White">
+                    <ListBox.ItemTemplate>
+                        
+                        <DataTemplate DataType="models:ActiveStudentInfo">
+                            <Border Background="#2d2d30" CornerRadius="6" Padding="12" Margin="4">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <!-- Yeşil Çevrimiçi Noktası -->
+                                    <Ellipse Grid.Column="0" Width="12" Height="12" Fill="#4ec9b0" VerticalAlignment="Center" Margin="0,0,12,0"/>
+
+                                    <StackPanel Grid.Column="1" Spacing="3">
+                                        <TextBlock Text="{Binding StudentName}" Foreground="White" FontWeight="Bold" FontSize="16"/>
+                                        <TextBlock Text="{Binding Status}" Foreground="#9cdcfe" FontSize="13"/>
+                                        <TextBlock Text="{Binding IpAddress, StringFormat='IP Adresi: {0}'}" Foreground="#9d9d9d" FontSize="11"/>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                        <TextBlock Text="Son Sinyal" Foreground="#9d9d9d" FontSize="11" HorizontalAlignment="Right"/>
+                                        <TextBlock Text="{Binding LastSeen, StringFormat='{}{0:HH:mm:ss}'}" Foreground="#4ec9b0" FontWeight="Bold" FontSize="14" HorizontalAlignment="Right"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="← Geri Dön" Click="OnBackClicked" Background="#555555" Foreground="White" Padding="14,8"/>
+                    <Button Content="Listeyi Yenile" Click="OnRefreshActiveStudentsClicked" Background="#007acc" Foreground="White" Padding="14,8"/>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </UserControl>

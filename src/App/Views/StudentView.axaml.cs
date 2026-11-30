@@ -26,6 +26,10 @@ namespace App.Views
         private DispatcherTimer? _examTimer;
         private TimeSpan _remainingTime;
 
+        // Eğitmene canlı durum sinyali (HEARTBEAT) gönderen zamanlayıcı
+        private DispatcherTimer? _heartbeatTimer;
+        private string _currentActivityStatus = "Çevrimiçi (Beklemede)";
+
         public StudentView(User? currentUser)
         {
             InitializeComponent();
@@ -33,6 +37,7 @@ namespace App.Views
             _logService = new LogService();
             _currentUser = currentUser;
 
+            StartHeartbeat();
             LoadPublishedExams();
         }
 
@@ -41,7 +46,45 @@ namespace App.Views
             InitializeComponent();
             _examService = new ExamService();
             _logService = new LogService();
+
+            StartHeartbeat();
             LoadPublishedExams();
+        }
+
+        private void StartHeartbeat()
+        {
+            SendHeartbeatNow();
+
+            _heartbeatTimer?.Stop();
+            _heartbeatTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(15)
+            };
+            _heartbeatTimer.Tick += (s, e) => SendHeartbeatNow();
+            _heartbeatTimer.Start();
+        }
+
+        private void StopHeartbeat()
+        {
+            if (_heartbeatTimer != null)
+            {
+                _heartbeatTimer.Stop();
+                _heartbeatTimer = null;
+            }
+        }
+
+        private void SendHeartbeatNow()
+        {
+            string serverIp = TxtServerIpInput?.Text?.Trim() ?? "";
+            if (string.IsNullOrWhiteSpace(serverIp)) return;
+
+            string studentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci";
+            string payload = $"{studentName}|{_currentActivityStatus}";
+
+            Task.Run(async () =>
+            {
+                await NetworkService.SendRequestAsync(serverIp, 5000, "HEARTBEAT", payload);
+            });
         }
 
         private async void LoadPublishedExams()
@@ -69,6 +112,9 @@ namespace App.Views
                 {
                     _networkExams = examsFromNetwork.Where(e => e.Status == "Published").ToList();
                 }
+
+                // Sunucuya başarıyla bağlanıldığında anında sinyal gönder
+                SendHeartbeatNow();
             }
             catch
             {
@@ -99,7 +145,7 @@ namespace App.Views
             {
                 string serverIp = TxtServerIpInput?.Text?.Trim() ?? "";
 
-                // Sunucu hâlâ erişilebilir mi ve sınav hâlâ yayında mı? (IP sonradan değiştirilmiş olabilir)
+                // Sunucu hâlâ erişilebilir mi ve sınav hâlâ yayında mı?
                 List<Exam>? freshExams = null;
                 try
                 {
@@ -167,11 +213,17 @@ namespace App.Views
                 ExamListPanel.IsVisible = false;
                 TakeExamPanel.IsVisible = true;
 
+                // Eğitmene sınava başladığını canlı bildir
+                _currentActivityStatus = $"Sınavda: {_currentExam.Title}";
+                SendHeartbeatNow();
+
                 // Arayüz elemanları oluştuktan sonra soru türüne göre panelleri ayarla
                 Dispatcher.UIThread.Post(AdjustQuestionControls, DispatcherPriority.Loaded);
 
                 // Sınav süresini başlat (varsayılan 15 dk)
                 int durationMinutes = _currentExam.DurationMinutes > 0 ? _currentExam.DurationMinutes : 15;
+                _currentActivityStatus = $"Sınavda: {_currentExam.Title}";
+                SendHeartbeatNow();
                 StartTimer(durationMinutes);
             }
         }
@@ -264,6 +316,14 @@ namespace App.Views
             SubmitExam(isAutoSubmit: true);
         }
 
+        private void OnOptionChecked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is RadioButton rb && rb.IsChecked == true && rb.DataContext is Question question)
+            {
+                question.StudentAnswer = rb.Tag?.ToString() ?? "";
+            }
+        }
+
         private void OnSubmitExamClick(object? sender, RoutedEventArgs e)
         {
             StopTimer();
@@ -281,33 +341,24 @@ namespace App.Views
             int totalQuestions = _currentQuestions.Count;
             var detailsList = new List<string>();
 
-            var radioButtons = ExamQuestionsTakeListBox.GetVisualDescendants().OfType<RadioButton>().ToList();
-            var textBoxes = ExamQuestionsTakeListBox.GetVisualDescendants().OfType<TextBox>().ToList();
-
             for (int i = 0; i < _currentQuestions.Count; i++)
             {
                 var question = _currentQuestions[i];
-                string studentAnswer = "";
+                string studentAnswer = question.StudentAnswer?.Trim() ?? "";
                 bool isCorrect = false;
 
                 if (question.QuestionType == "Classic")
                 {
-                    var txtAnswer = textBoxes.FirstOrDefault(t => t.Tag is int qId && qId == question.Id);
-                    studentAnswer = txtAnswer?.Text?.Trim() ?? "";
-
                     if (!string.IsNullOrEmpty(studentAnswer))
                     {
                         string expected = question.CorrectAnswer.Trim();
 
-                        // 1. Durum: Büyük/küçük harf duyarsız tam eşleşme
                         bool exactMatch = studentAnswer.Equals(expected, StringComparison.OrdinalIgnoreCase);
 
-                        // 2. Durum: Boşluklar önemsiz (örn: "kerem küçük" == "keremküçük")
                         string cleanStudent = studentAnswer.Replace(" ", "");
                         string cleanExpected = expected.Replace(" ", "");
                         bool noSpaceMatch = cleanStudent.Equals(cleanExpected, StringComparison.OrdinalIgnoreCase);
 
-                        // 3. Durum: İçerme kontrolü
                         bool containsMatch = studentAnswer.Contains(expected, StringComparison.OrdinalIgnoreCase) ||
                                              expected.Contains(studentAnswer, StringComparison.OrdinalIgnoreCase);
 
@@ -321,17 +372,11 @@ namespace App.Views
                 }
                 else
                 {
-                    var selectedRadio = radioButtons
-                        .FirstOrDefault(r => r.GroupName == question.Id.ToString() && r.IsChecked == true);
-
-                    if (selectedRadio != null && selectedRadio.Tag is string answerTag)
+                    if (!string.IsNullOrEmpty(studentAnswer) &&
+                        studentAnswer.Equals(question.CorrectAnswer.Trim(), StringComparison.OrdinalIgnoreCase))
                     {
-                        studentAnswer = answerTag.Trim();
-                        if (studentAnswer.Equals(question.CorrectAnswer.Trim(), StringComparison.OrdinalIgnoreCase))
-                        {
-                            correctCount++;
-                            isCorrect = true;
-                        }
+                        correctCount++;
+                        isCorrect = true;
                     }
                     detailsList.Add($"{i + 1}. Soru (Test): Seçilen [{studentAnswer}] [{(isCorrect ? "Doğru" : "Yanlış")}]");
                 }
@@ -353,7 +398,7 @@ namespace App.Views
                 Details = allDetails
             };
 
-            // 1. Önce Ağ Üzerinden Eğitmen Bilgisayarına Gönder (2. İster)
+            // 1. Önce Ağ Üzerinden Eğitmen Bilgisayarına Gönder
             string serverIp = TxtServerIpInput?.Text?.Trim() ?? "127.0.0.1";
             string resultJson = System.Text.Json.JsonSerializer.Serialize(result);
 
@@ -365,7 +410,11 @@ namespace App.Views
             // 2. Yerel Veritabanı ve Log Dosyasına Kaydet
             _examService.SaveExamResult(result);
             _logService.SinavGonderimKaydet(studentName, $"{_currentExam.Title} -> {allDetails}", (int)score);
-
+            _currentActivityStatus = $"Teslim Etti: {_currentExam.Title} (Puan: {score:F0})";
+            SendHeartbeatNow();
+            // Eğitmene sınavı teslim ettiğini canlı bildir
+            _currentActivityStatus = $"Teslim Etti: {_currentExam.Title} (Puan: {score:F0})";
+            SendHeartbeatNow();
 
             TakeExamPanel.IsVisible = false;
             ExamListPanel.IsVisible = true;
@@ -429,10 +478,19 @@ namespace App.Views
         private void OnLogoutClick(object? sender, RoutedEventArgs e)
         {
             StopTimer();
+            StopHeartbeat();
             if (TopLevel.GetTopLevel(this) is MainWindow mainWindow)
             {
                 mainWindow.ShowLogin();
             }
+        }
+        private void SendHeartbeat(string status)
+        {
+            string serverIp = TxtServerIpInput?.Text?.Trim() ?? "";
+            if (string.IsNullOrWhiteSpace(serverIp)) return;
+
+            string studentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci";
+            Task.Run(() => NetworkService.SendRequestAsync(serverIp, 5000, "HEARTBEAT", $"{studentName}|{status}"));
         }
     }
 }
