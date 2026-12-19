@@ -23,6 +23,9 @@ namespace App.Views
         private List<Exam> _networkExams = new();
         private List<ServerDiscoveryInfo> _discoveredServers = new();
         private int _selectedServerPort = 5000;
+        // Bağlanılan öğretmen bilgisayarının IP adresi (port ayrı tutulur).
+        private string _serverIp = string.Empty;
+        private int _autoSubmitRetries;
 
         // Geri sayım sayacı değişkenleri
         private DispatcherTimer? _examTimer;
@@ -67,16 +70,26 @@ namespace App.Views
         // Tarama öğretmeni bulamazsa (ör. ağ broadcast'i engelliyorsa) IP elle girilir.
         private void OnConnectManualClick(object? sender, RoutedEventArgs e)
         {
-            string ip = TxtServerIpInput?.Text?.Trim() ?? string.Empty;
+            // "192.168.1.25" veya port farklıysa "192.168.1.25:5050" biçiminde yazılabilir.
+            string text = TxtServerIpInput?.Text?.Trim() ?? string.Empty;
+            string ip = text;
+            int port = 5000;
+            int colon = text.LastIndexOf(':');
+            if (colon > 0 && int.TryParse(text[(colon + 1)..], out int parsedPort) && parsedPort > 0 && parsedPort <= 65535)
+            {
+                ip = text[..colon];
+                port = parsedPort;
+            }
             if (!System.Net.IPAddress.TryParse(ip, out _))
             {
                 TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
-                TxtStudentStatus.Text = "Geçerli bir IP adresi yazın (ör. 192.168.1.25). Öğretmen ekranının üstünde 'LAN IP' olarak görünür.";
+                TxtStudentStatus.Text = "Geçerli bir IP adresi yazın (ör. 192.168.1.25 veya 192.168.1.25:5050). Öğretmen ekranının üstünde 'LAN IP' olarak görünür.";
                 return;
             }
 
             CmbTeacherServers.SelectedItem = null;
-            _selectedServerPort = 5000;
+            _serverIp = ip;
+            _selectedServerPort = port;
             LoadPublishedExams();
         }
 
@@ -85,7 +98,8 @@ namespace App.Views
             if (CmbTeacherServers.SelectedItem is not ServerDiscoveryInfo selected)
                 return;
 
-            TxtServerIpInput.Text = selected.IpAddress;
+            TxtServerIpInput.Text = selected.Port == 5000 ? selected.IpAddress : $"{selected.IpAddress}:{selected.Port}";
+            _serverIp = selected.IpAddress;
             _selectedServerPort = selected.Port > 0 ? selected.Port : 5000;
             LoadPublishedExams();
         }
@@ -147,7 +161,7 @@ namespace App.Views
 
         private void SendHeartbeatNow()
         {
-            string serverIp = TxtServerIpInput?.Text?.Trim() ?? "";
+            string serverIp = _serverIp;
             if (string.IsNullOrWhiteSpace(serverIp)) return;
 
             string studentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci";
@@ -161,7 +175,7 @@ namespace App.Views
 
         private async void LoadPublishedExams()
         {
-            string serverIp = TxtServerIpInput?.Text?.Trim() ?? "";
+            string serverIp = _serverIp;
             _networkExams = new List<Exam>();
 
             if (string.IsNullOrWhiteSpace(serverIp))
@@ -215,7 +229,7 @@ namespace App.Views
         {
             if (sender is Button btn && btn.Tag is int examId)
             {
-                string serverIp = TxtServerIpInput?.Text?.Trim() ?? "";
+                string serverIp = _serverIp;
 
                 // Sunucu hâlâ erişilebilir mi ve sınav hâlâ yayında mı?
                 List<Exam>? freshExams = null;
@@ -266,12 +280,8 @@ namespace App.Views
                 }
                 catch { }
 
-                // Sunucu GET_QUESTIONS desteklemiyorsa yerel DB'den oku (yedek)
-                if (_currentQuestions.Count == 0)
-                {
-                    _currentQuestions = _examService.GetQuestionsForExam(examId);
-                }
-
+                // Sorular yalnızca öğretmen sunucusundan alınır; öğrencinin yerel veritabanındaki
+                // aynı numaralı sınav bambaşka bir sınav olabileceği için yedek olarak kullanılmaz.
                 if (_currentQuestions.Count == 0)
                 {
                     TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
@@ -288,6 +298,8 @@ namespace App.Views
                 }
 
                 // Sınav girişini öğretmen bilgisayarındaki veritabanında tek seferlik ayır.
+                // Sunucu "STARTED|kalanSaniye" döner; uygulaması kapanan öğrenci süresi bitmediyse kaldığı yerden devam eder.
+                int remainingSeconds = durationMinutes * 60;
                 try
                 {
                     var startRequest = new ExamStartRequest
@@ -297,12 +309,25 @@ namespace App.Views
                         StudentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci"
                     };
                     string startResponse = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "START_EXAM", System.Text.Json.JsonSerializer.Serialize(startRequest));
-                    if (!string.Equals(startResponse, "STARTED", StringComparison.OrdinalIgnoreCase))
+                    string[] startParts = (startResponse ?? string.Empty).Split('|');
+                    if (!string.Equals(startParts[0], "STARTED", StringComparison.OrdinalIgnoreCase))
                     {
                         TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
-                        TxtStudentStatus.Text = startResponse == "ALREADY_ATTEMPTED"
-                            ? "Bu sınava daha önce katıldın. Aynı sınava yalnızca bir kez girebilirsin."
-                            : "Sınav başlatılamadı. Öğretmen sunucusunu kontrol edip tekrar dene.";
+                        TxtStudentStatus.Text = startResponse switch
+                        {
+                            "ALREADY_ATTEMPTED" => "Bu sınava daha önce katıldın. Aynı sınava yalnızca bir kez girebilirsin.",
+                            "NAME_CONFLICT" => "Bu ad-soyadla başka bir hesap bu sınava zaten girmiş. Öğretmeninle görüş.",
+                            "EXAM_NOT_AVAILABLE" => "Bu sınav artık aktif değil.",
+                            _ => "Sınav başlatılamadı. Öğretmen sunucusunu kontrol edip tekrar dene."
+                        };
+                        return;
+                    }
+                    if (startParts.Length > 1 && int.TryParse(startParts[1], out int serverRemaining))
+                        remainingSeconds = serverRemaining;
+                    if (remainingSeconds <= 0)
+                    {
+                        TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
+                        TxtStudentStatus.Text = "Bu sınavdaki süren dolmuş.";
                         return;
                     }
                 }
@@ -315,6 +340,7 @@ namespace App.Views
 
                 TxtExamTitleHeader.Text = _currentExam.Title;
                 ExamQuestionsTakeListBox.ItemsSource = _currentQuestions;
+                SetExamMode(true);
 
                 ExamListPanel.IsVisible = false;
                 TakeExamPanel.IsVisible = true;
@@ -332,7 +358,8 @@ namespace App.Views
                 UpdateAnsweredCount();
                 _currentActivityStatus = $"Sınavda: {_currentExam.Title}";
                 SendHeartbeatNow();
-                StartTimer(durationMinutes);
+                _autoSubmitRetries = 0;
+                StartTimer(remainingSeconds);
             }
         }
 
@@ -362,9 +389,9 @@ namespace App.Views
             }
         }
 
-        private void StartTimer(int minutes)
+        private void StartTimer(int seconds)
         {
-            _remainingTime = TimeSpan.FromMinutes(minutes);
+            _remainingTime = TimeSpan.FromSeconds(seconds);
             UpdateTimerText();
 
             _examTimer?.Stop();
@@ -436,8 +463,31 @@ namespace App.Views
 
         private async void OnSubmitExamClick(object? sender, RoutedEventArgs e)
         {
-            StopTimer();
+            // Sayaç teslim başarılı olunca durur; ağ hatasında sayaç ve otomatik teslim çalışmaya devam eder.
             await SubmitExamAsync(isAutoSubmit: false);
+        }
+
+        /// <summary>Sınav sırasında sekmeler ve sunucu ayarları kilitlenir; öğrenci sınav ekranından yanlışlıkla çıkamaz.</summary>
+        private void SetExamMode(bool inExam)
+        {
+            BtnTabActiveExams.IsEnabled = !inExam;
+            BtnTabMyExams.IsEnabled = !inExam;
+            BtnTabPastExams.IsEnabled = !inExam;
+            CmbTeacherServers.IsEnabled = !inExam;
+            BtnDiscoverServers.IsEnabled = !inExam;
+            TxtServerIpInput.IsEnabled = !inExam;
+            BtnConnectManual.IsEnabled = !inExam;
+            BtnLogout.Content = inExam ? "Teslim Et ve Çık" : "Çıkış Yap";
+        }
+
+        private bool IsInExam => TakeExamPanel.IsVisible && _currentExam != null;
+
+        /// <summary>Süre dolduktan sonra teslim ağ hatası yüzünden başarısız olursa birkaç kez yeniden dener.</summary>
+        private void ScheduleAutoSubmitRetry()
+        {
+            if (_autoSubmitRetries >= 10) return;
+            _autoSubmitRetries++;
+            DispatcherTimer.RunOnce(() => { if (IsInExam) AutoSubmitOnTimeOut(); }, TimeSpan.FromSeconds(10));
         }
 
         private async void OnRunCodeClick(object? sender, RoutedEventArgs e)
@@ -454,7 +504,7 @@ namespace App.Views
                 question.CodeStatus = "Önce C kodunuzu yazın.";
                 return;
             }
-            string serverIp = TxtServerIpInput?.Text?.Trim() ?? string.Empty;
+            string serverIp = _serverIp;
             if (string.IsNullOrWhiteSpace(serverIp) || _currentExam == null)
             {
                 question.CodeStatus = "Öğretmen sunucusuna bağlantı kurulamadı.";
@@ -555,7 +605,7 @@ namespace App.Views
             };
 
             // 1. Önce Ağ Üzerinden Eğitmen Bilgisayarına Gönder
-            string serverIp = TxtServerIpInput?.Text?.Trim() ?? "127.0.0.1";
+            string serverIp = _serverIp;
             string resultJson = System.Text.Json.JsonSerializer.Serialize(submission);
 
             string submitResponse = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "SUBMIT_RESULT", resultJson);
@@ -569,6 +619,7 @@ namespace App.Views
             if (response?.Status == "TIME_EXPIRED")
             {
                 StopTimer();
+                SetExamMode(false);
                 TakeExamPanel.IsVisible = false;
                 ExamListPanel.IsVisible = true;
                 _submissionInProgress = false;
@@ -589,8 +640,15 @@ namespace App.Views
                 TxtStudentStatus.Text = string.IsNullOrWhiteSpace(response?.Message)
                     ? "Teslim sunucuya iletilemedi. Bağlantıyı kontrol edip yeniden deneyin."
                     : "Teslim kabul edilmedi: " + response!.Message;
+                // Sınav ekranında da görünsün (durum metni sınav ekranı açıkken gizli olan listede).
+                TxtExamTitleHeader.Text = $"{_currentExam.Title} • Teslim gönderilemedi, tekrar deneniyor/deneyin";
+                if (_remainingTime <= TimeSpan.Zero)
+                    ScheduleAutoSubmitRetry();
                 return;
             }
+
+            StopTimer();
+            SetExamMode(false);
 
             var result = response.Result;
             int correctCount = result.CorrectCount;
@@ -647,7 +705,7 @@ namespace App.Views
             var myExams = _examService.GetResultsByStudent(studentName);
             try
             {
-                string serverIp = TxtServerIpInput?.Text?.Trim() ?? string.Empty;
+                string serverIp = _serverIp;
                 if (!string.IsNullOrWhiteSpace(serverIp))
                 {
                     string json = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "GET_MY_EXAMS", studentName);
@@ -670,7 +728,7 @@ namespace App.Views
             var pastResults = _examService.GetPublishedResultsByStudent(studentName);
             try
             {
-                string serverIp = TxtServerIpInput?.Text?.Trim() ?? string.Empty;
+                string serverIp = _serverIp;
                 if (!string.IsNullOrWhiteSpace(serverIp))
                 {
                     string json = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "GET_PUBLISHED_RESULTS", studentName);
@@ -706,8 +764,14 @@ namespace App.Views
             TxtAnsweredCount.Text = $"Cevaplanan: {answered}/{_currentQuestions.Count}";
         }
 
-        private void OnLogoutClick(object? sender, RoutedEventArgs e)
+        private async void OnLogoutClick(object? sender, RoutedEventArgs e)
         {
+            // Sınav sırasında çıkış, sınavı teslim etmeden yapılamaz; aksi halde giriş hakkı boşa giderdi.
+            if (IsInExam)
+            {
+                await SubmitExamAsync(isAutoSubmit: false);
+                if (IsInExam) return; // Teslim başarısız oldu; öğrenci sınav ekranında kalır.
+            }
             StopTimer();
             StopHeartbeat();
             if (TopLevel.GetTopLevel(this) is MainWindow mainWindow)
@@ -717,7 +781,7 @@ namespace App.Views
         }
         private void SendHeartbeat(string status)
         {
-            string serverIp = TxtServerIpInput?.Text?.Trim() ?? "";
+            string serverIp = _serverIp;
             if (string.IsNullOrWhiteSpace(serverIp)) return;
 
             string studentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci";

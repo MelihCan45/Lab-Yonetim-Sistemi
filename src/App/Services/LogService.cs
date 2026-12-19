@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using App.Database;
 using App.Models;
 
 namespace App.Services
@@ -11,8 +12,8 @@ namespace App.Services
 
         public LogService()
         {
-            string baseDir = AppContext.BaseDirectory;
-            string logsDir = Path.Combine(baseDir, "logs");
+            // Loglar veritabanıyla aynı kalıcı klasörde tutulur (bin klasörü temizlenince silinmez).
+            string logsDir = Path.Combine(DatabaseHelper.DataDirectory, "logs");
 
             if (!Directory.Exists(logsDir))
             {
@@ -20,6 +21,15 @@ namespace App.Services
             }
 
             _logFilePath = Path.Combine(logsDir, "sinav_loglari.txt");
+
+            // Eski sürümün bin/logs altındaki log dosyası varsa bir kez taşınır.
+            string legacyLog = Path.Combine(AppContext.BaseDirectory, "logs", "sinav_loglari.txt");
+            try
+            {
+                if (!File.Exists(_logFilePath) && File.Exists(legacyLog))
+                    File.Copy(legacyLog, _logFilePath);
+            }
+            catch { }
             Console.WriteLine($">>> HEDEF LOG YOLU: {_logFilePath} <<<");
         }
 

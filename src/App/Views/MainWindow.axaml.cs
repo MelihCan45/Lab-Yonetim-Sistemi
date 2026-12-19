@@ -23,7 +23,7 @@ namespace App.Views
         {
             try
             {
-                string username = UsernameBox.Text ?? "";
+                string username = UsernameBox.Text?.Trim() ?? "";
                 string password = PasswordBox.Text ?? "";
 
                 var user = _authService.Authenticate(username, password);

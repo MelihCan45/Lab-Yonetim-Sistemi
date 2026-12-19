@@ -379,6 +379,56 @@ namespace App.Services
             return (startedAt, reader.GetString(1));
         }
 
+        /// <summary>Öğrencinin (kullanıcı anahtarıyla) bu sınavdaki katılım kaydını getirir.</summary>
+        public (DateTime StartedAt, string Status)? GetAttemptByKey(int examId, string studentKey)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"SELECT StartedAt, Status FROM ExamAttempts
+                WHERE ExamId=$examId AND StudentKey=$studentKey LIMIT 1;";
+            command.Parameters.AddWithValue("$examId", examId);
+            command.Parameters.AddWithValue("$studentKey", studentKey ?? string.Empty);
+            using var reader = command.ExecuteReader();
+            if (!reader.Read()) return null;
+            if (!DateTime.TryParse(reader.GetString(0), null, System.Globalization.DateTimeStyles.RoundtripKind, out var startedAt))
+                return null;
+            return (startedAt, reader.GetString(1));
+        }
+
+        /// <summary>Aynı ad-soyadla başka bir kullanıcı hesabı bu sınava girmiş mi?</summary>
+        public bool HasAttemptWithOtherKey(int examId, string studentName, string studentKey)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"SELECT COUNT(*) FROM ExamAttempts
+                WHERE ExamId=$examId AND StudentName=$studentName AND StudentKey<>$studentKey
+                  AND StudentKey<>StudentName;";
+            command.Parameters.AddWithValue("$examId", examId);
+            command.Parameters.AddWithValue("$studentName", studentName ?? string.Empty);
+            command.Parameters.AddWithValue("$studentKey", studentKey ?? string.Empty);
+            return Convert.ToInt32(command.ExecuteScalar()) > 0;
+        }
+
+        /// <summary>Sınava giriş yapmış (başlamış veya teslim etmiş) öğrenci var mı?</summary>
+        public bool HasAttempts(int examId)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT COUNT(*) FROM ExamAttempts WHERE ExamId=$examId;";
+            command.Parameters.AddWithValue("$examId", examId);
+            return Convert.ToInt32(command.ExecuteScalar()) > 0;
+        }
+
+        /// <summary>Sınavı yeni girişlere kapatır. Süresi devam eden öğrenciler teslim edebilir.</summary>
+        public bool CloseExam(int examId)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE Exams SET Status='Closed' WHERE Id=$id AND Status='Published';";
+            command.Parameters.AddWithValue("$id", examId);
+            return command.ExecuteNonQuery() > 0;
+        }
+
         /// <summary>Süresi dolduktan sonra teslim etmeye çalışan öğrencinin katılımını kapatır.</summary>
         public void MarkAttemptExpired(int examId, string studentName)
         {

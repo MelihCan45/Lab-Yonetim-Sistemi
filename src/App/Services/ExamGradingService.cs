@@ -100,8 +100,9 @@ namespace App.Services
         }
 
         /// <summary>
-        /// Klasik soru eşleştirmesi: birebir, boşluksuz veya birinin diğerini içermesi doğru sayılır.
-        /// (Öğrenci tarafındaki eski puanlama kuralının aynısıdır.)
+        /// Klasik soru eşleştirmesi: birebir veya boşluksuz eşleşme ya da öğrencinin cevabının
+        /// beklenen anahtar ifadeyi bütün olarak içermesi doğru sayılır.
+        /// Öğrencinin cevabının anahtarın bir parçası olması (ör. "merge sort" için "e") doğru sayılmaz.
         /// </summary>
         public static bool IsClassicAnswerCorrect(string studentAnswer, string? expectedAnswer)
         {
@@ -112,8 +113,7 @@ namespace App.Services
 
             bool exactMatch = answer.Equals(expected, StringComparison.OrdinalIgnoreCase);
             bool noSpaceMatch = answer.Replace(" ", "").Equals(expected.Replace(" ", ""), StringComparison.OrdinalIgnoreCase);
-            bool containsMatch = answer.Contains(expected, StringComparison.OrdinalIgnoreCase) ||
-                                 expected.Contains(answer, StringComparison.OrdinalIgnoreCase);
+            bool containsMatch = answer.Contains(expected, StringComparison.OrdinalIgnoreCase);
             return exactMatch || noSpaceMatch || containsMatch;
         }
 

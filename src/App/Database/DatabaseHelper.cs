@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using System;
 using System.IO;
 using App.Services;
 
@@ -7,11 +8,45 @@ namespace App.Database
     public static class DatabaseHelper
     {
         private const string DbFileName = "system.db";
-        private static readonly string ConnectionString = $"Data Source={DbFileName}";
+
+        /// <summary>
+        /// Veritabanı ve log dosyalarının klasörü. Uygulama hangi klasörden başlatılırsa başlatılsın
+        /// (dotnet run, Visual Studio, Rider, yayınlanmış exe) aynı veritabanı kullanılır.
+        /// Windows: %LOCALAPPDATA%\LabYonetimSistemi, macOS/Linux: ~/.local/share/LabYonetimSistemi
+        /// </summary>
+        public static string DataDirectory { get; } = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create),
+            "LabYonetimSistemi");
+
+        public static string DatabasePath => Path.Combine(DataDirectory, DbFileName);
+        private static string ConnectionString => $"Data Source={DatabasePath}";
+
+        /// <summary>Eski sürümlerin çalışma klasörüne yazdığı system.db varsa yeni konuma bir kez kopyalanır.</summary>
+        private static void MigrateLegacyDatabase()
+        {
+            Directory.CreateDirectory(DataDirectory);
+            if (File.Exists(DatabasePath)) return;
+            foreach (string candidate in new[] { Path.Combine(Directory.GetCurrentDirectory(), DbFileName), Path.Combine(AppContext.BaseDirectory, DbFileName) })
+            {
+                if (!File.Exists(candidate)) continue;
+                try
+                {
+                    File.Copy(candidate, DatabasePath);
+                    Console.WriteLine($">>> ESKİ VERİTABANI TAŞINDI: {candidate} -> {DatabasePath} <<<");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($">>> ESKİ VERİTABANI TAŞINAMADI: {ex.Message} <<<");
+                }
+                return;
+            }
+        }
 
         public static void InitializeDatabase()
         {
             SQLitePCL.Batteries.Init();
+            MigrateLegacyDatabase();
+            Console.WriteLine($">>> VERİTABANI: {DatabasePath} <<<");
 
             using (var connection = new SqliteConnection(ConnectionString))
             {

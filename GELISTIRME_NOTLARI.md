@@ -29,7 +29,7 @@ Bu sürüm, önceki raporlama ve puanlama paketinin üzerine hazırlanmıştır.
 
 ## Çalıştırma
 
-1. .NET 10 SDK 10.0.400 veya daha yeni bir 10.0 feature band SDK kurulu olmalı.
+1. Herhangi bir .NET 10 SDK'sı (10.0.100 veya daha yeni) kurulu olmalı.
 2. `src/App` klasöründe `dotnet restore` çalıştırın.
 3. `dotnet run` ile uygulamayı başlatın.
 4. Öğretmen panelinde **Raporlama ve Analiz** menüsünü açın.
@@ -85,3 +85,19 @@ Bu düzenleme ortamında .NET SDK bulunmadığından `dotnet build` çalıştır
 4. Öğrenci bilgisayarları aynı LAN/Wi-Fi ağına bağlı olmalı; öğrenci tarafında Docker kurulması gerekmez.
 
 **Önemli sınırlama:** Docker izolasyonu sınav ortamı için ek koruma sağlar ancak tek başına mutlak güvenlik garantisi değildir. Üretim/kurumsal kullanımda ayrı bir değerlendirme makinesi, güncel Docker Engine, güvenlik güncellemeleri ve ağ/firewall kuralları önerilir.
+
+
+## 19.12.2026 hata düzeltmeleri
+- **Klasik soru puanlaması:** Öğrencinin cevabı anahtar ifadenin bir parçasıysa (ör. "merge sort" için "e") artık doğru sayılmıyor. Birebir, boşluksuz eşleşme veya cevabın anahtar ifadeyi bütün olarak içermesi doğru sayılır.
+- **Karmaşıklık analizi:** Ölçülen koda `-O0` uygulanıyor (`-O2` basit döngüleri tamamen siliyordu). Boş bir programın süresi her değerlendirmede ölçülüp sonuçlardan çıkarılıyor, belleğin sabit kısmı en küçük girdideki ölçümle çıkarılıyor. Gürültü seviyesinin (2 ms / 512 KB) altında kalan farklar sayılmıyor. Büyüme ölçülemiyorsa karmaşıklık puanı uygulanmıyor ve puan yalnızca testlerden veriliyor. O(n) ile O(n log n), süre/model oranının hangisinde daha sabit kaldığına bakılarak ayrılıyor. Güvenilir sonuç için büyük N kullanılmalı (ör. O(n): 10000 / 1000000 / 100000000, O(n²): 1000 / 10000 / 30000).
+- **Öğrenci sınav ekranı:** Sınav sırasında sekmeler ve sunucu ayarları kilitleniyor. "Çıkış Yap" düğmesi sınav sırasında "Teslim Et ve Çık" oluyor. Uygulaması kapanan öğrenci süresi bitmediyse aynı sınava kaldığı yerden (kalan süreyle) tekrar girebiliyor. Kalan süre öğretmen bilgisayarının saatine göre hesaplanıyor. Teslim ağ hatası yüzünden başarısız olursa sayaç durmuyor; süre dolduktan sonraki otomatik teslim 10 saniyede bir yeniden deneniyor.
+- **Sunucu portu:** 5000 doluysa (macOS'ta AirPlay Alıcısı) 5050, sonra 5100 deneniyor. Öğretmen ekranı gerçek durumu ve portu gösteriyor. Öğrenci IP kutusuna `192.168.1.25:5050` biçiminde port yazılabiliyor; taramada port otomatik geliyor.
+- **Sınav kapatma:** "Oluşturduğum Sınavlar" ekranında "Sınavı Kapat" düğmesi var. Kapatılan sınava yeni giriş yapılamıyor; içerideki öğrenciler süreleri bitene kadar teslim edebiliyor.
+- **Yayındaki sınav:** Bir öğrenci giriş yaptıktan sonra sınavın soru listesi değiştirilemiyor (başlık, açıklama, süre değiştirilebilir). Düzenleme kaydedilince form temizleniyor (önceden tekrar "Yayınla"ya basmak kopya sınav oluşturuyordu).
+- **Soru silme:** Sınavda kullanılan bir soru silinmek istenirse ham SQLite hatası yerine hangi sınavlarda kullanıldığı söyleniyor.
+- **Ad-soyad çakışması:** Aynı ad-soyadla farklı bir hesap aynı sınava giremiyor (sonuçlar ad-soyadla tutulduğu için karışıyordu).
+- **Taslak sınavlar:** Taslak sınavların soruları ağdan istenemiyor. Öğrenci sunucudan soru alamazsa kendi bilgisayarındaki veritabanına düşmüyor.
+- **Veritabanı ve log konumu:** `system.db` ve `logs/` artık uygulamanın başlatıldığı klasöre göre değil, kullanıcı klasöründe sabit yerde: Windows'ta `%LOCALAPPDATA%\LabYonetimSistemi`, macOS'ta `~/Library/Application Support/LabYonetimSistemi`. Eski konumdaki `system.db` ve log dosyası ilk açılışta bir kez kopyalanıyor.
+- Küçükler: CSV'deki çift BOM kaldırıldı, giriş ekranında kullanıcı adının başındaki/sonundaki boşluklar yok sayılıyor, `global.json` her .NET 10 SDK'sıyla derlenecek şekilde `10.0.100` + `latestFeature` yapıldı.
+
+**Bilinen sınırlama:** Öğrenci girişi öğrencinin kendi bilgisayarındaki veritabanında yapılıyor; öğretmen sunucusu öğrencinin kimliğini ayrıca doğrulamıyor. Gerçek kimlik doğrulama için öğrenci girişinin ağ üzerinden öğretmen veritabanında yapılması gerekir.

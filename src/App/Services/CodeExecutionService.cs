@@ -21,6 +21,11 @@ namespace App.Services;
 public sealed class CodeExecutionService
 {
     private const string DockerImage = "gcc:14";
+    private const string NotEnoughSamples = "Yeterli ölçüm yok";
+    private const string NoMeasurableGrowth = "Ölçülebilir büyüme yok (daha büyük N gerekir)";
+    // Sabit süreç başlatma maliyetinin üstünde kalan bu değerlerden küçük farklar gürültü sayılır.
+    private const double MinMeasurableMilliseconds = 2.0;
+    private const double MinMeasurableBytes = 512 * 1024;
     private readonly QuestionService _questionService = new();
 
     public async Task<CodeExecutionResponse> ExecuteAndEvaluateAsync(CodeExecutionRequest request, CancellationToken cancellationToken = default)
@@ -73,7 +78,7 @@ public sealed class CodeExecutionService
         {
             string mountPath = workDirectory;
             var compile = await RunDockerAsync(mountPath, Math.Max(256, settings.MemoryLimitMb), 60,
-                "gcc -std=c11 -O2 -pipe -Wall -Wextra main.c -o main && gcc -std=c11 -O2 runner.c -o runner", string.Empty,
+                "gcc -std=c11 -O0 -pipe -Wall -Wextra main.c -o main && gcc -std=c11 -O2 runner.c -o runner && echo 'int main(void){return 0;}' > baseline.c && gcc -std=c11 -O0 baseline.c -o baseline", string.Empty,
                 Math.Max(30, settings.TimeLimitSeconds + 10), cancellationToken);
 
             response.CompileOutput = TrimOutput(compile.StdOut + (string.IsNullOrWhiteSpace(compile.StdErr) ? "" : Environment.NewLine + compile.StdErr));
@@ -85,6 +90,13 @@ public sealed class CodeExecutionService
                 return response;
             }
             response.Compiled = true;
+
+            // Boş bir programın süresi = her çalıştırmadaki sabit süreç başlatma maliyeti.
+            // Karmaşıklık tahmininden önce ölçümlerden çıkarılır; yoksa bu sabit maliyet her şeyi O(1) gösterir.
+            var baselineRun = await RunDockerAsync(mountPath, settings.MemoryLimitMb, settings.TimeLimitSeconds,
+                "for i in 1 2 3; do ./runner ./baseline </dev/null >/dev/null; done", string.Empty, settings.TimeLimitSeconds + 10,
+                cancellationToken, readOnlyWorkspace: true);
+            double baselineMs = ParseAllMetrics(baselineRun.StdErr).Select(m => m.Milliseconds).Where(ms => ms > 0).DefaultIfEmpty(0).Min();
 
             var timings = new List<(int Size, double Ms)>();
             var memorySamples = new List<(int Size, double Bytes)>();
@@ -113,19 +125,27 @@ public sealed class CodeExecutionService
                     ErrorMessage = run.TimedOut ? "Zaman sınırı aşıldı" : run.ExitCode == 137 ? "Bellek sınırı aşıldı" : run.ExitCode == 152 ? "CPU süresi sınırı aşıldı" : run.ExitCode != 0 ? TrimOutput(cleanError) : string.Empty
                 });
                 if (passed) response.TestsPassed++;
-                timings.Add((inputSize, metrics.Milliseconds > 0 ? metrics.Milliseconds : run.ElapsedMilliseconds));
-                if (metrics.MemoryBytes > 0) memorySamples.Add((inputSize, metrics.MemoryBytes));
+                // Yalnızca normal biten çalıştırmaların runner ölçümleri analize girer
+                // (Docker'ın toplam süresi konteyner açılışını da içerdiği için kullanılmaz).
+                if (!run.TimedOut && run.ExitCode == 0 && metrics.Milliseconds > 0)
+                {
+                    timings.Add((inputSize, metrics.Milliseconds));
+                    if (metrics.MemoryBytes > 0) memorySamples.Add((inputSize, metrics.MemoryBytes));
+                }
             }
 
             response.TotalTests = response.TestResults.Count;
-            response.EstimatedTimeComplexity = EstimateComplexity(timings);
-            response.EstimatedSpaceComplexity = EstimateComplexity(memorySamples.Select(x => (x.Size, x.Bytes)).ToList());
-            if (response.EstimatedTimeComplexity != "Yeterli ölçüm yok")
+            // Bellekte sabit kısım (çalışma zamanı kütüphanesi vb.) en küçük girdideki ölçümle çıkarılır.
+            double baselineBytes = memorySamples.Count == 0 ? 0 : memorySamples.Min(x => x.Bytes);
+            response.EstimatedTimeComplexity = EstimateTimeComplexity(timings, baselineMs);
+            response.EstimatedSpaceComplexity = EstimateSpaceComplexity(memorySamples, baselineBytes);
+            if (IsComplexityClass(response.EstimatedTimeComplexity))
                 response.TimeComplexityMatched = NormalizeComplexity(response.EstimatedTimeComplexity) == NormalizeComplexity(settings.ExpectedTimeComplexity);
-            if (response.EstimatedSpaceComplexity != "Yeterli ölçüm yok")
+            if (IsComplexityClass(response.EstimatedSpaceComplexity))
                 response.SpaceComplexityMatched = NormalizeComplexity(response.EstimatedSpaceComplexity) == NormalizeComplexity(settings.ExpectedSpaceComplexity);
 
-            response.AnalysisNote = "Karmaşıklık tahmini, farklı boyutlardaki test girdilerinde ölçülen süre ve tepe bellek kullanımına dayalı yaklaşık deneysel analizdir; matematiksel/statik kesinlik sağlamaz. En az üç farklı girdi boyutu önerilir.";
+            response.AnalysisNote = "Karmaşıklık tahmini, farklı boyutlardaki test girdilerinde ölçülen süre ve tepe bellek kullanımına dayalı yaklaşık deneysel analizdir; matematiksel/statik kesinlik sağlamaz. " +
+                "Ölçülebilir büyüme yoksa karmaşıklık puanı uygulanmaz ve puan yalnızca testlerden hesaplanır. Güvenilir sonuç için ilk değeri N olan en az üç test ve büyük N değerleri (ör. 10000, 1000000, 100000000) kullanılmalıdır.";
             double testWeight = settings.TestCaseWeight;
             double complexityWeight = settings.ComplexityWeight;
             double passedRatio = response.TotalTests == 0 ? 0 : (double)response.TestsPassed / response.TotalTests;
@@ -261,24 +281,76 @@ public sealed class CodeExecutionService
         return first.Success && int.TryParse(first.Groups[1].Value, out int n) && n > 0 ? n : Math.Max(1, (input ?? string.Empty).Length);
     }
 
-    private static string EstimateComplexity(List<(int Size, double Value)> values)
+    private static bool IsComplexityClass(string value) => value.StartsWith("O(", StringComparison.Ordinal);
+
+    /// <summary>Ölçümlerden sabit maliyeti çıkarır ve belirgin şekilde ölçülebilen örnekleri döndürür.</summary>
+    private static List<(double Size, double Value)>? PrepareSamples(List<(int Size, double Value)> values, double baseline, double minMeasurable, out string? verdict)
     {
-        var samples = values.GroupBy(x => x.Size).Select(g => (Size: g.Key, Value: Math.Max(0.05, g.Average(x => x.Value)))).OrderBy(x => x.Size).ToList();
-        if (samples.Count < 3 || samples[^1].Size <= samples[0].Size) return "Yeterli ölçüm yok";
+        var samples = values.GroupBy(x => x.Size)
+            .Select(g => (Size: (double)g.Key, Value: g.Average(x => x.Value) - baseline))
+            .OrderBy(x => x.Size).ToList();
+        verdict = null;
+        if (samples.Count < 3 || samples[^1].Size <= samples[0].Size) { verdict = NotEnoughSamples; return null; }
+        var measurable = samples.Where(x => x.Value >= minMeasurable).ToList();
+        if (measurable.Count == 0) { verdict = NoMeasurableGrowth; return null; }
+        if (measurable.Count < 2) { verdict = NotEnoughSamples; return null; }
+        return measurable;
+    }
+
+    /// <summary>log(değer) - log(N) doğrusunun eğimi: büyüme üssü.</summary>
+    private static double FitSlope(List<(double Size, double Value)> samples)
+    {
         double meanX = samples.Average(x => Math.Log(x.Size));
         double meanY = samples.Average(x => Math.Log(x.Value));
         double numerator = samples.Sum(x => (Math.Log(x.Size) - meanX) * (Math.Log(x.Value) - meanY));
         double denominator = samples.Sum(x => Math.Pow(Math.Log(x.Size) - meanX, 2));
-        if (denominator < 1e-9) return "Yeterli ölçüm yok";
-        double slope = numerator / denominator;
-        if (slope < 0.2) return "O(1)";
+        return denominator < 1e-9 ? double.NaN : numerator / denominator;
+    }
+
+    /// <summary>değer / model(N) oranının ne kadar sabit kaldığı (küçük = model daha uygun).</summary>
+    private static double ModelSpread(List<(double Size, double Value)> samples, Func<double, double> model)
+    {
+        var logs = samples.Select(x => Math.Log(x.Value / model(x.Size))).ToList();
+        return logs.Max() - logs.Min();
+    }
+
+    internal static string EstimateTimeComplexity(List<(int Size, double Ms)> values, double baselineMs)
+    {
+        var samples = PrepareSamples(values.Select(x => (x.Size, x.Ms)).ToList(), baselineMs, MinMeasurableMilliseconds, out string? verdict);
+        if (samples == null) return verdict!;
+        double slope = FitSlope(samples);
+        if (double.IsNaN(slope)) return NotEnoughSamples;
+        if (slope < 0.25) return "O(1)";
         if (slope < 0.75) return "O(log n)";
-        if (slope < 1.15) return "O(n)";
-        if (slope < 1.65) return "O(n log n)";
+        if (slope < 1.4)
+        {
+            // n ile n log n eğimleri birbirine çok yakındır; hangisinde süre/model oranı daha sabitse o seçilir.
+            double linear = ModelSpread(samples, n => n);
+            double linearithmic = ModelSpread(samples, n => n * Math.Log(Math.Max(2, n)));
+            return linearithmic < linear ? "O(n log n)" : "O(n)";
+        }
         if (slope < 2.5) return "O(n²)";
         if (slope < 3.5) return "O(n³)";
         return "O(2ⁿ)";
     }
+
+    internal static string EstimateSpaceComplexity(List<(int Size, double Bytes)> values, double baselineBytes)
+    {
+        var samples = PrepareSamples(values, baselineBytes, MinMeasurableBytes, out string? verdict);
+        if (samples == null) return verdict!;
+        double slope = FitSlope(samples);
+        if (double.IsNaN(slope)) return NotEnoughSamples;
+        if (slope < 0.25) return "O(1)";
+        if (slope < 0.75) return "O(log n)";
+        if (slope < 1.5) return "O(n)";
+        return "O(n²)";
+    }
+
+    private static List<(double Milliseconds, long MemoryBytes)> ParseAllMetrics(string error)
+        => Regex.Matches(error ?? string.Empty, @"__LAB_METRICS__([0-9.]+),([0-9]+)")
+            .Select(m => (double.TryParse(m.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out double ms) ? ms : 0,
+                          long.TryParse(m.Groups[2].Value, out long kb) ? kb * 1024 : 0L))
+            .ToList();
 
     private static (double Milliseconds, long MemoryBytes) ParseMetrics(string error)
     {
@@ -298,10 +370,11 @@ public sealed class CodeExecutionService
 #include <sys/wait.h>
 #include <sys/resource.h>
 #include <time.h>
-int main(void) {
+int main(int argc, char **argv) {
+    const char *program = argc > 1 ? argv[1] : ""./main"";
     struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a);
     pid_t pid = fork(); if (pid < 0) return 120;
-    if (pid == 0) { execl(""./main"", ""./main"", (char*)NULL); _exit(127); }
+    if (pid == 0) { execl(program, program, (char*)NULL); _exit(127); }
     int status = 0; struct rusage usage;
     if (wait4(pid, &status, 0, &usage) < 0) return 121;
     clock_gettime(CLOCK_MONOTONIC, &b);
@@ -356,7 +429,7 @@ int main(void) {
             analysis.Parameters.AddWithValue("$memory", response.TestResults.Count == 0 ? 0 : response.TestResults.Max(x => x.MemoryBytes));
             analysis.Parameters.AddWithValue("$time", response.EstimatedTimeComplexity);
             analysis.Parameters.AddWithValue("$space", response.EstimatedSpaceComplexity);
-            analysis.Parameters.AddWithValue("$confidence", response.EstimatedTimeComplexity == "Yeterli ölçüm yok" ? 0 : 0.35);
+            analysis.Parameters.AddWithValue("$confidence", IsComplexityClass(response.EstimatedTimeComplexity) ? 0.35 : 0);
             analysis.ExecuteNonQuery();
             transaction.Commit();
         }

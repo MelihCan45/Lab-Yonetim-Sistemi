@@ -243,7 +243,7 @@ namespace App.Services
             foreach (var r in rows)
                 sb.AppendLine(string.Join(";", Csv(r.StudentName), Csv(r.ExamTitle), r.Score.ToString("F2", CultureInfo.InvariantCulture),
                     r.CorrectCount, r.TotalQuestions, r.DurationSpentSeconds, Csv(r.SubmittedAt.ToString("dd.MM.yyyy HH:mm:ss")), Csv(r.Details)));
-            File.WriteAllText(destinationPath, "\uFEFF" + sb, new UTF8Encoding(true));
+            File.WriteAllText(destinationPath, sb.ToString(), new UTF8Encoding(true)); // Kodlama BOM'u bir kez yazar
             return destinationPath;
         }
 

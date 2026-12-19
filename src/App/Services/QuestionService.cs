@@ -313,6 +313,20 @@ namespace App.Services
             }
         }
 
+        /// <summary>Sorunun kullanıldığı sınavların adlarını getirir (silmeden önce kontrol için).</summary>
+        public List<string> GetExamTitlesUsingQuestion(int questionId)
+        {
+            var titles = new List<string>();
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"SELECT e.Title FROM ExamQuestions eq
+                INNER JOIN Exams e ON e.Id = eq.ExamId WHERE eq.QuestionId = $id ORDER BY e.Id;";
+            command.Parameters.AddWithValue("$id", questionId);
+            using var reader = command.ExecuteReader();
+            while (reader.Read()) titles.Add(reader.GetString(0));
+            return titles;
+        }
+
         public bool DeleteQuestion(int id)
         {
             using var connection = DatabaseHelper.GetConnection();

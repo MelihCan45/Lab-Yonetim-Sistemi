@@ -62,9 +62,20 @@ namespace App.Views
             _reportingService.EnsureAnalysisTables();
 
             // Öğretmen girişinde sunucu başlar, çıkışta (OnLogoutClick) durdurulur.
-            NetworkService.StartServer(5000);
-            string localIp = NetworkService.GetLocalIPAddress();
-            TxtServerIp.Text = $"Sunucu Aktif (LAN IP: {localIp}:5000)";
+            if (NetworkService.StartServer())
+            {
+                string localIp = NetworkService.GetLocalIPAddress();
+                int port = NetworkService.ServerPort;
+                TxtServerIp.Text = port == 5000
+                    ? $"Sunucu Aktif (LAN IP: {localIp}:5000)"
+                    : $"Sunucu Aktif (LAN IP: {localIp}:{port}) • 5000 dolu olduğu için {port} kullanılıyor; elle bağlanırken {localIp}:{port} yazın.";
+            }
+            else
+            {
+                TxtServerIp.Foreground = Brush.Parse("#ff6b6b");
+                TxtServerIp.Text = "Sunucu BAŞLATILAMADI: " + NetworkService.LastStartError +
+                    ". macOS'ta Sistem Ayarları > Genel > AirDrop ve Handoff > AirPlay Alıcısı'nı kapatıp yeniden giriş yapın.";
+            }
 
             _activeStudentsTimer.Tick += (s, e) => LoadActiveStudents();
             this.DetachedFromVisualTree += (s, e) => _activeStudentsTimer.Stop();
@@ -715,9 +726,20 @@ namespace App.Views
             {
                 try
                 {
-                    TxtListStatus.Text = _questionService.DeleteQuestion(id)
-                        ? "Soru silindi."
-                        : "Soru bulunamadı.";
+                    var usedIn = _questionService.GetExamTitlesUsingQuestion(id);
+                    if (usedIn.Count > 0)
+                    {
+                        TxtListStatus.Foreground = Brush.Parse("#ff6b6b");
+                        TxtListStatus.Text = "Bu soru şu sınavlarda kullanıldığı için silinemez: " + string.Join(", ", usedIn) +
+                            ". Önce soruyu bu sınavlardan çıkarın veya sınavları silin.";
+                    }
+                    else
+                    {
+                        TxtListStatus.Foreground = Brush.Parse("#4ec9b0");
+                        TxtListStatus.Text = _questionService.DeleteQuestion(id)
+                            ? "Soru silindi."
+                            : "Soru bulunamadı.";
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -851,6 +873,17 @@ namespace App.Views
                 {
                     int examId = _editingExamId.Value;
 
+                    // Öğrenci girdikten sonra soru listesi değişirse sınavdaki öğrenciler görmedikleri
+                    // sorulara göre puanlanır; bu yüzden yalnızca başlık/açıklama/süre değiştirilebilir.
+                    var currentIds = _examService.GetQuestionIdsForExam(examId);
+                    bool questionsChanged = !currentIds.OrderBy(x => x).SequenceEqual(selectedQuestions.OrderBy(x => x));
+                    if (questionsChanged && _examService.HasAttempts(examId))
+                    {
+                        TxtExamStatus.Foreground = Brush.Parse("#ff6b6b");
+                        TxtExamStatus.Text = "Bu sınava öğrenci giriş yaptığı için soruları değiştirilemez. Başlık, açıklama ve süreyi değiştirebilir ya da yeni bir sınav oluşturabilirsiniz.";
+                        return;
+                    }
+
                     _examService.UpdateExam(new Exam { Id = examId, Title = title, Description = description, DurationMinutes = duration });
                     _examService.SetExamQuestions(examId, selectedQuestions);
 
@@ -860,9 +893,14 @@ namespace App.Views
                     }
 
                     TxtExamStatus.Foreground = Brush.Parse("#4ec9b0");
-                    TxtExamStatus.Text = "Sınavın soruları güncellendi.";
+                    TxtExamStatus.Text = publish ? "Sınav güncellendi ve yayınlandı." : "Sınav güncellendi.";
 
+                    // Form temizlenir; aksi halde tekrar "Yayınla"ya basmak aynı sınavın kopyasını oluşturuyordu.
                     _editingExamId = null;
+                    TxtExamTitle.Text = string.Empty;
+                    TxtExamDescription.Text = string.Empty;
+                    TxtExamDuration.Text = "15";
+                    ClearExamQuestionSelections();
                 }
                 else
                 {
@@ -921,6 +959,30 @@ namespace App.Views
             TxtConfirmTitle.Text = "Sınavı Sil";
             TxtConfirmQuestion.Text = $"{exam.Title}\nBu sınavın sonuçları ve analiz kayıtları da silinecek.";
             ConfirmOverlay.IsVisible = true;
+        }
+
+        private void OnCloseExamClicked(object? sender, RoutedEventArgs e)
+        {
+            if (ExamsListBox.SelectedItem is not Exam exam)
+            {
+                TxtExamsStatus.Text = "Kapatmak için önce bir sınav seçin.";
+                return;
+            }
+            if (exam.Status != "Published")
+            {
+                TxtExamsStatus.Text = "Yalnızca yayındaki bir sınav kapatılabilir.";
+                return;
+            }
+            try
+            {
+                _examService.CloseExam(exam.Id);
+                TxtExamsStatus.Text = $"\"{exam.Title}\" yeni girişlere kapatıldı. Süresi devam eden öğrenciler teslim edebilir. Tekrar açmak için \"Soruları Düzenle\" ekranından yayınlayın.";
+                LoadExams();
+            }
+            catch (Exception ex)
+            {
+                TxtExamsStatus.Text = "Sınav kapatılamadı: " + ex.Message;
+            }
         }
 
         private void OnEditExamQuestionsClicked(object? sender, RoutedEventArgs e)

@@ -51,6 +51,7 @@
                     <!-- SUNUCU IP BİLGİSİ (AĞ İSTERİ İÇİN) -->
                     <TextBlock x:Name="TxtServerIp"
                                Text="Sunucu Durumu: Başlatılıyor..."
+                               TextWrapping="Wrap"
                                Foreground="#4ec9b0"
                                FontSize="12"
                                Margin="0,2,0,0"/>
@@ -376,6 +377,7 @@
                     <TextBlock Text="Beklenen çıktılar (her test için çıktı; çok satırlı çıktıları boş satırla ayırın)" Foreground="White"/>
                     <TextBox x:Name="TxtExpectedOutputs" Height="100" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="Örnek:&#10;15" Background="#2D2D30" Foreground="White"/>
                     <TextBlock Text="Not: Test caseler veritabanında gizli olarak saklanır; öğrenciye gönderilmez." Foreground="#d7ba7d" TextWrapping="Wrap"/>
+                    <TextBlock Text="Karmaşıklık ölçümü için: her testin ilk sayısı N olsun ve en az 3 farklı, büyük N kullanın (ör. O(n) için 10000 / 1000000 / 100000000, O(n²) için 1000 / 10000 / 30000). Küçük girdilerde süre ölçülemez; o zaman puan yalnızca testlerden verilir." Foreground="#d7ba7d" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <TextBlock x:Name="TxtStatus"
@@ -645,6 +647,11 @@
                     <Button Content="Soruları Düzenle"
                             Click="OnEditExamQuestionsClicked"
                             Background="#007acc"
+                            Foreground="White"
+                            Padding="14,8"/>
+                    <Button Content="Sınavı Kapat"
+                            Click="OnCloseExamClicked"
+                            Background="#8a6d1d"
                             Foreground="White"
                             Padding="14,8"/>
                     <Button Content="Seçili Sınavı Sil"

@@ -37,7 +37,7 @@
                     <TextBlock x:Name="TxtStudentWelcome" Text="Hoş geldin!" Foreground="#9cdcfe" FontSize="13"/>
                     <TextBlock x:Name="TxtStudentQuickStats" Text="Öğretmen sunucusuna bağlandığında sınav özetin burada görünecek." Foreground="#b0b0b0" FontSize="11"/>
                 </StackPanel>
-                <Button Grid.Column="1" Content="Çıkış Yap"
+                <Button x:Name="BtnLogout" Grid.Column="1" Content="Çıkış Yap"
                         Click="OnLogoutClick"
                         Background="#d9534f" Foreground="White"
                         Padding="12,6" CornerRadius="4"/>
@@ -71,7 +71,7 @@
                               Height="30"
                               PlaceholderText="Sunucu seçilmedi"
                               SelectionChanged="OnTeacherServerSelectionChanged"/>
-                    <Button Content="Sunucuları Tara"
+                    <Button x:Name="BtnDiscoverServers" Content="Sunucuları Tara"
                             Click="OnDiscoverServersClick"
                             Background="#0e639c"
                             Foreground="White"
@@ -82,8 +82,8 @@
                              Width="140"
                              Height="30"
                              Text=""
-                             PlaceholderText="veya IP yazın"/>
-                    <Button Content="Bağlan"
+                             PlaceholderText="veya IP(:port) yazın"/>
+                    <Button x:Name="BtnConnectManual" Content="Bağlan"
                             Click="OnConnectManualClick"
                             Background="#3a3d41"
                             Foreground="White"

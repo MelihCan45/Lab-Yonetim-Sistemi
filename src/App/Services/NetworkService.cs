@@ -45,6 +45,10 @@ namespace App.Services
         private const int DiscoveryPort = 5001;
         private const string DiscoveryRequest = "LAB_SERVER_DISCOVER";
         private static int _serverPort = 5000;
+        // 5000 doluysa (ör. macOS'ta AirPlay Alıcısı bu portu kullanır) sıradaki port denenir.
+        public static readonly int[] CandidatePorts = { 5000, 5050, 5100 };
+        public static int ServerPort => _serverPort;
+        public static string LastStartError { get; private set; } = string.Empty;
         private static readonly ExamService _examService = new ExamService();
         private static readonly LogService _logService = new LogService();
         private static readonly CodeExecutionService _codeExecutionService = new CodeExecutionService();
@@ -55,10 +59,18 @@ namespace App.Services
         private static readonly TimeSpan SubmissionGracePeriod = TimeSpan.FromMinutes(2);
 
         /// <summary>Öğrencinin sınav süresi (ek pay dahil) hâlâ devam ediyor mu?</summary>
-        private static bool IsWithinExamTime(Exam exam, DateTime startedAt)
+        private static bool IsWithinExamTime(Exam exam, DateTime startedAt, bool includeGrace = true)
         {
             int durationMinutes = exam.DurationMinutes > 0 ? exam.DurationMinutes : 15;
-            return DateTime.Now <= startedAt.AddMinutes(durationMinutes).Add(SubmissionGracePeriod);
+            var deadline = startedAt.AddMinutes(durationMinutes);
+            return DateTime.Now <= (includeGrace ? deadline.Add(SubmissionGracePeriod) : deadline);
+        }
+
+        /// <summary>Öğrencinin sınavda kalan süresi (saniye); sayaç öğretmen bilgisayarının saatine göre ayarlanır.</summary>
+        private static int GetRemainingSeconds(Exam exam, DateTime startedAt)
+        {
+            int durationMinutes = exam.DurationMinutes > 0 ? exam.DurationMinutes : 15;
+            return Math.Max(0, (int)(startedAt.AddMinutes(durationMinutes) - DateTime.Now).TotalSeconds);
         }
 
         // Aktif öğrencileri sunucu hafızasında tutan liste
@@ -74,25 +86,37 @@ namespace App.Services
         }
 
         // --- SUNUCU KISMI (Eğitmen Bilgisayarı İçin) ---
-        public static void StartServer(int port = 5000)
+        /// <summary>Sunucuyu ilk boş adaydaki portta başlatır. Başarılıysa true döner.</summary>
+        public static bool StartServer()
         {
-            if (_isServerRunning) return;
+            if (_isServerRunning) return true;
 
-            try
+            var errors = new List<string>();
+            foreach (int port in CandidatePorts)
             {
-                _listener = new TcpListener(IPAddress.Any, port);
-                _listener.Start();
-                _isServerRunning = true;
-                _serverPort = port;
-                Console.WriteLine($">>> TCP SUNUCU BAŞLATILDI (Port: {port}) <<<");
+                try
+                {
+                    var listener = new TcpListener(IPAddress.Any, port);
+                    listener.Start();
+                    _listener = listener;
+                    _isServerRunning = true;
+                    _serverPort = port;
+                    LastStartError = string.Empty;
+                    Console.WriteLine($">>> TCP SUNUCU BAŞLATILDI (Port: {port}) <<<");
 
-                Task.Run(ListenClientsAsync);
-                Task.Run(ListenForDiscoveryAsync);
+                    Task.Run(ListenClientsAsync);
+                    Task.Run(ListenForDiscoveryAsync);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{port}: {ex.Message}");
+                    Console.WriteLine($">>> SUNUCU BAŞLATMA HATASI (Port {port}): {ex.Message} <<<");
+                }
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($">>> SUNUCU BAŞLATMA HATASI: {ex.Message} <<<");
-            }
+
+            LastStartError = "Portlar kullanımda (" + string.Join("; ", errors) + ")";
+            return false;
         }
 
         // Öğretmen oturumu kapatılınca sunucu da kapanır; böylece aynı bilgisayarda
@@ -253,27 +277,38 @@ namespace App.Services
             // bu bilgisayarı da listeye ekle; ama ağdaki öğretmenlerden sonra gelsin ki
             // otomatik seçim öğrencinin kendi bilgisayarına düşmesin.
             // Portun açık olması yetmez: sunucunun PING isteğine doğru cevap vermesi gerekir.
-            if (await IsLocalTeacherServerRunningAsync())
+            int? localPort = await FindLocalTeacherServerPortAsync();
+            if (localPort.HasValue)
             {
                 result.Add(new ServerDiscoveryInfo
                 {
                     Name = Environment.MachineName + " (Bu bilgisayar)",
                     IpAddress = IPAddress.Loopback.ToString(),
-                    Port = _serverPort
+                    Port = localPort.Value
                 });
             }
 
             return result;
         }
 
-        // Bu bilgisayarda çalışan bir öğretmen sunucusu var mı? (Bağlanıp PING gönderir.)
-        private static async Task<bool> IsLocalTeacherServerRunningAsync()
+        // Bu bilgisayarda çalışan bir öğretmen sunucusu var mı? Aday portlarda PING dener.
+        private static async Task<int?> FindLocalTeacherServerPortAsync()
+        {
+            foreach (int port in CandidatePorts)
+            {
+                if (await IsLocalTeacherServerRunningAsync(port))
+                    return port;
+            }
+            return null;
+        }
+
+        private static async Task<bool> IsLocalTeacherServerRunningAsync(int port)
         {
             try
             {
                 using var localClient = new TcpClient();
                 using var localTimeout = new System.Threading.CancellationTokenSource(1500);
-                await localClient.ConnectAsync(IPAddress.Loopback, _serverPort, localTimeout.Token);
+                await localClient.ConnectAsync(IPAddress.Loopback, port, localTimeout.Token);
 
                 using NetworkStream stream = localClient.GetStream();
                 using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
@@ -343,7 +378,9 @@ namespace App.Services
                     return JsonSerializer.Serialize(exams);
 
                 case "GET_QUESTIONS":
-                    if (int.TryParse(packet.Data, out int examId))
+                    // Taslak sınavların soruları öğrencilere gönderilmez.
+                    if (int.TryParse(packet.Data, out int examId) &&
+                        _examService.GetAllExams().Any(x => x.Id == examId && x.Status != "Draft"))
                     {
                         var questions = _examService.GetQuestionsForExam(examId);
                         // Doğru cevaplar öğrenci bilgisayarına gönderilmez; puanlama sunucuda yapılır.
@@ -362,18 +399,36 @@ namespace App.Services
                 case "START_EXAM":
                 {
                     var startRequest = JsonSerializer.Deserialize<ExamStartRequest>(packet.Data ?? string.Empty);
-                    if (startRequest == null) return "INVALID_REQUEST";
+                    if (startRequest == null || string.IsNullOrWhiteSpace(startRequest.StudentKey) || string.IsNullOrWhiteSpace(startRequest.StudentName))
+                        return "INVALID_REQUEST";
+                    string startKey = startRequest.StudentKey.Trim();
+                    string startName = startRequest.StudentName.Trim();
                     var publishedExam = _examService.GetAllExams().FirstOrDefault(x => x.Id == startRequest.ExamId && x.Status == "Published");
                     if (publishedExam == null) return "EXAM_NOT_AVAILABLE";
-                    return _examService.TryStartExam(startRequest.ExamId, startRequest.StudentKey, startRequest.StudentName)
-                        ? "STARTED" : "ALREADY_ATTEMPTED";
+
+                    // Sonuçlar ad-soyadla tutulduğu için aynı adla başka bir hesabın girmesine izin verilmez.
+                    if (_examService.HasAttemptWithOtherKey(publishedExam.Id, startName, startKey))
+                        return "NAME_CONFLICT";
+
+                    if (!_examService.TryStartExam(publishedExam.Id, startKey, startName))
+                    {
+                        // Uygulama kapanan/çöken öğrenci süresi bitmediyse kaldığı yerden devam eder.
+                        var existing = _examService.GetAttemptByKey(publishedExam.Id, startKey);
+                        if (existing == null || existing.Value.Status != "Started" || !IsWithinExamTime(publishedExam, existing.Value.StartedAt, includeGrace: false))
+                            return "ALREADY_ATTEMPTED";
+                        return $"STARTED|{GetRemainingSeconds(publishedExam, existing.Value.StartedAt)}";
+                    }
+
+                    var created = _examService.GetAttemptByKey(publishedExam.Id, startKey);
+                    return $"STARTED|{(created == null ? publishedExam.DurationMinutes * 60 : GetRemainingSeconds(publishedExam, created.Value.StartedAt))}";
                 }
 
                 case "RUN_CODE":
                 {
                     var codeRequest = JsonSerializer.Deserialize<CodeExecutionRequest>(packet.Data ?? string.Empty);
                     if (codeRequest == null) return JsonSerializer.Serialize(new CodeExecutionResponse { ErrorMessage = "Geçersiz kod değerlendirme isteği." });
-                    var publishedExam = _examService.GetAllExams().FirstOrDefault(x => x.Id == codeRequest.ExamId && x.Status == "Published");
+                    // Öğretmen sınavı kapatsa da (Closed) süresi devam eden öğrenciler kodunu test edebilir.
+                    var publishedExam = _examService.GetAllExams().FirstOrDefault(x => x.Id == codeRequest.ExamId && x.Status != "Draft");
                     if (publishedExam == null) return JsonSerializer.Serialize(new CodeExecutionResponse { ErrorMessage = "Sınav aktif değil." });
                     codeRequest.StudentName = string.IsNullOrWhiteSpace(codeRequest.StudentName) ? "Bilinmeyen Öğrenci" : codeRequest.StudentName;
                     var codeAttempt = _examService.GetAttempt(codeRequest.ExamId, codeRequest.StudentName);
