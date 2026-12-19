@@ -113,6 +113,54 @@ namespace App.Services
             return exams;
         }
 
+        public bool UpdateExam(Exam exam)
+        {
+            if (exam.DurationMinutes <= 0 || exam.DurationMinutes > 600)
+                throw new ArgumentOutOfRangeException(nameof(exam.DurationMinutes), "Sınav süresi 1-600 dakika arasında olmalıdır.");
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"UPDATE Exams SET Title=$title, Description=$description, Duration=$duration WHERE Id=$id;";
+            command.Parameters.AddWithValue("$title", exam.Title);
+            command.Parameters.AddWithValue("$description", exam.Description ?? string.Empty);
+            command.Parameters.AddWithValue("$duration", exam.DurationMinutes);
+            command.Parameters.AddWithValue("$id", exam.Id);
+            return command.ExecuteNonQuery() > 0;
+        }
+
+        public bool DeleteExam(int examId)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var transaction = connection.BeginTransaction();
+            try
+            {
+                string[] dependentTables = { "TestCaseResults", "CodeAnalysis", "CodeSubmissions", "StudentAnswers", "ExamResults", "ExamQuestions" };
+                foreach (var table in dependentTables)
+                {
+                    using var delete = connection.CreateCommand();
+                    delete.Transaction = transaction;
+                    delete.CommandText = table switch
+                    {
+                        "TestCaseResults" => "DELETE FROM TestCaseResults WHERE SubmissionId IN (SELECT Id FROM CodeSubmissions WHERE ExamId=$id);",
+                        "CodeAnalysis" => "DELETE FROM CodeAnalysis WHERE SubmissionId IN (SELECT Id FROM CodeSubmissions WHERE ExamId=$id);",
+                        "CodeSubmissions" => "DELETE FROM CodeSubmissions WHERE ExamId=$id;",
+                        "StudentAnswers" => "DELETE FROM StudentAnswers WHERE ExamId=$id;",
+                        "ExamResults" => "DELETE FROM ExamResults WHERE ExamId=$id;",
+                        _ => "DELETE FROM ExamQuestions WHERE ExamId=$id;"
+                    };
+                    delete.Parameters.AddWithValue("$id", examId);
+                    delete.ExecuteNonQuery();
+                }
+                using var remove = connection.CreateCommand();
+                remove.Transaction = transaction;
+                remove.CommandText = "DELETE FROM Exams WHERE Id=$id;";
+                remove.Parameters.AddWithValue("$id", examId);
+                bool deleted = remove.ExecuteNonQuery() > 0;
+                transaction.Commit();
+                return deleted;
+            }
+            catch { transaction.Rollback(); throw; }
+        }
+
         // Sınavı yayınlar.
         public bool PublishExam(int examId)
         {
@@ -229,9 +277,12 @@ namespace App.Services
             command.CommandText = @"
                 SELECT q.Id, q.QuestionText, q.Category,
                        q.QuestionType, q.OptionA, q.OptionB,
-                       q.OptionC, q.OptionD, q.CorrectAnswer
+                       q.OptionC, q.OptionD, q.CorrectAnswer, q.Points,
+                       COALESCE(cs.ExpectedTimeComplexity, ''), COALESCE(cs.ExpectedSpaceComplexity, ''),
+                       COALESCE(cs.TimeLimitSeconds, 5), COALESCE(cs.MemoryLimitMb, 128)
                 FROM Questions q
                 INNER JOIN ExamQuestions eq ON eq.QuestionId = q.Id
+                LEFT JOIN CodingQuestionSettings cs ON cs.QuestionId = q.Id
                 WHERE eq.ExamId = $examId
                 ORDER BY q.Id;
             ";
@@ -252,12 +303,65 @@ namespace App.Services
                     OptionB = reader.GetString(5),
                     OptionC = reader.GetString(6),
                     OptionD = reader.GetString(7),
-                    CorrectAnswer = reader.GetString(8)
+                    CorrectAnswer = reader.GetString(8),
+                    Points = reader.GetDouble(9),
+                    ExpectedTimeComplexity = reader.IsDBNull(10) ? "" : reader.GetString(10),
+                    ExpectedSpaceComplexity = reader.IsDBNull(11) ? "" : reader.GetString(11),
+                    TimeLimitSeconds = reader.IsDBNull(12) ? 5 : reader.GetInt32(12),
+                    MemoryLimitMb = reader.IsDBNull(13) ? 128 : reader.GetInt32(13)
                 });
             }
 
             return questions;
         }
+        /// <summary>Sunucu veritabanında öğrencinin sınava yalnızca bir kez giriş yapmasını atomik olarak ayırır.</summary>
+        public bool TryStartExam(int examId, string studentKey, string studentName)
+        {
+            if (examId <= 0 || string.IsNullOrWhiteSpace(studentKey) || string.IsNullOrWhiteSpace(studentName))
+                return false;
+
+            using var connection = DatabaseHelper.GetConnection();
+            using var transaction = connection.BeginTransaction();
+
+            using (var previousResult = connection.CreateCommand())
+            {
+                previousResult.Transaction = transaction;
+                previousResult.CommandText = @"SELECT COUNT(*) FROM ExamResults
+                    WHERE ExamId=$examId AND StudentName=$studentName;";
+                previousResult.Parameters.AddWithValue("$examId", examId);
+                previousResult.Parameters.AddWithValue("$studentName", studentName);
+                if (Convert.ToInt64(previousResult.ExecuteScalar()) > 0)
+                {
+                    transaction.Rollback();
+                    return false;
+                }
+            }
+
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = @"INSERT OR IGNORE INTO ExamAttempts
+                (ExamId, StudentKey, StudentName, StartedAt, Status)
+                VALUES ($examId, $studentKey, $studentName, $startedAt, 'Started');";
+            command.Parameters.AddWithValue("$examId", examId);
+            command.Parameters.AddWithValue("$studentKey", studentKey.Trim());
+            command.Parameters.AddWithValue("$studentName", studentName.Trim());
+            command.Parameters.AddWithValue("$startedAt", DateTime.Now.ToString("O"));
+            bool started = command.ExecuteNonQuery() == 1;
+            transaction.Commit();
+            return started;
+        }
+
+        public bool HasActiveAttempt(int examId, string studentName)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"SELECT COUNT(*) FROM ExamAttempts
+                WHERE ExamId=$examId AND StudentName=$studentName AND Status='Started';";
+            command.Parameters.AddWithValue("$examId", examId);
+            command.Parameters.AddWithValue("$studentName", studentName);
+            return Convert.ToInt32(command.ExecuteScalar()) > 0;
+        }
+
         // Öğrencinin sınav sonucunu veri tabanına kaydeder
         public bool SaveExamResult(ExamResult result)
         {
@@ -282,8 +386,8 @@ namespace App.Services
 
             using var command = connection.CreateCommand();
             command.CommandText = @"
-        INSERT INTO ExamResults (ExamId, StudentName, ExamTitle, Score, CorrectCount, TotalQuestions, SubmittedAt, Details)
-        VALUES ($examId, $studentName, $examTitle, $score, $correctCount, $totalQuestions, $submittedAt, $details);
+        INSERT INTO ExamResults (ExamId, StudentName, ExamTitle, Score, CorrectCount, TotalQuestions, SubmittedAt, Details, DurationSpentSeconds)
+        VALUES ($examId, $studentName, $examTitle, $score, $correctCount, $totalQuestions, $submittedAt, $details, $durationSpentSeconds);
     ";
 
             command.Parameters.AddWithValue("$examId", result.ExamId);
@@ -294,8 +398,37 @@ namespace App.Services
             command.Parameters.AddWithValue("$totalQuestions", result.TotalQuestions);
             command.Parameters.AddWithValue("$submittedAt", result.SubmittedAt.ToString("O"));
             command.Parameters.AddWithValue("$details", result.Details ?? "");
+            command.Parameters.AddWithValue("$durationSpentSeconds", Math.Max(0, result.DurationSpentSeconds));
 
-            return command.ExecuteNonQuery() > 0;
+            bool saved = command.ExecuteNonQuery() > 0;
+            if (saved)
+            {
+                using var attemptUpdate = connection.CreateCommand();
+                attemptUpdate.CommandText = @"UPDATE ExamAttempts SET Status='Submitted'
+                    WHERE ExamId=$examId AND StudentName=$studentName;";
+                attemptUpdate.Parameters.AddWithValue("$examId", result.ExamId);
+                attemptUpdate.Parameters.AddWithValue("$studentName", result.StudentName);
+                attemptUpdate.ExecuteNonQuery();
+            }
+            if (saved && result.Answers != null && result.Answers.Count > 0)
+            {
+                foreach (var answer in result.Answers)
+                {
+                    using var answerCommand = connection.CreateCommand();
+                    answerCommand.CommandText = @"INSERT INTO StudentAnswers
+                        (ExamId, StudentName, QuestionId, QuestionNumber, AnswerText, IsCorrect, SubmittedAt)
+                        VALUES ($examId, $student, $questionId, $questionNumber, $answer, $correct, $submittedAt);";
+                    answerCommand.Parameters.AddWithValue("$examId", result.ExamId);
+                    answerCommand.Parameters.AddWithValue("$student", result.StudentName);
+                    answerCommand.Parameters.AddWithValue("$questionId", answer.QuestionId);
+                    answerCommand.Parameters.AddWithValue("$questionNumber", answer.QuestionNumber);
+                    answerCommand.Parameters.AddWithValue("$answer", answer.AnswerText ?? string.Empty);
+                    answerCommand.Parameters.AddWithValue("$correct", answer.IsCorrect ? 1 : 0);
+                    answerCommand.Parameters.AddWithValue("$submittedAt", result.SubmittedAt.ToString("O"));
+                    answerCommand.ExecuteNonQuery();
+                }
+            }
+            return saved;
         }
         // TeacherView için beklenen metot adı
         public List<ExamResult> GetAllExamResults()
@@ -306,7 +439,7 @@ namespace App.Services
 
             using var cmd = connection.CreateCommand();
             cmd.CommandText = @"
-                SELECT Id, ExamId, ExamTitle, StudentName, Score, CorrectCount, TotalQuestions, SubmittedAt, Details 
+                SELECT Id, ExamId, ExamTitle, StudentName, Score, CorrectCount, TotalQuestions, SubmittedAt, Details, DurationSpentSeconds
                 FROM ExamResults 
                 ORDER BY Id DESC;";
 
@@ -323,7 +456,8 @@ namespace App.Services
                     CorrectCount = Convert.ToInt32(reader["CorrectCount"]),
                     TotalQuestions = Convert.ToInt32(reader["TotalQuestions"]),
                     SubmittedAt = Convert.ToDateTime(reader["SubmittedAt"]),
-                    Details = reader["Details"] != DBNull.Value ? reader["Details"]?.ToString() ?? "" : ""
+                    Details = reader["Details"] != DBNull.Value ? reader["Details"]?.ToString() ?? "" : "",
+                    DurationSpentSeconds = reader["DurationSpentSeconds"] == DBNull.Value ? 0 : Convert.ToInt32(reader["DurationSpentSeconds"])
                 });
             }
 
@@ -331,6 +465,28 @@ namespace App.Services
         }
 
         // StudentView için beklenen metot
+        public bool PublishExamResults(int examId)
+        {
+            using var c = DatabaseHelper.GetConnection();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "UPDATE ExamResults SET IsPublished=1 WHERE ExamId=$id;";
+            cmd.Parameters.AddWithValue("$id", examId);
+            return cmd.ExecuteNonQuery() >= 0;
+        }
+
+        public List<ExamResult> GetPublishedResultsByStudent(string studentName)
+        {
+            var list = new List<ExamResult>();
+            using var c = DatabaseHelper.GetConnection();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = @"SELECT Id, ExamId, ExamTitle, StudentName, Score, CorrectCount, TotalQuestions, SubmittedAt, Details, DurationSpentSeconds
+                FROM ExamResults WHERE StudentName=$name AND IsPublished=1 ORDER BY Id DESC;";
+            cmd.Parameters.AddWithValue("$name", studentName ?? string.Empty);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) list.Add(new ExamResult { Id=Convert.ToInt32(reader["Id"]), ExamId=Convert.ToInt32(reader["ExamId"]), ExamTitle=reader["ExamTitle"].ToString() ?? "", StudentName=reader["StudentName"].ToString() ?? "", Score=Convert.ToDouble(reader["Score"]), CorrectCount=Convert.ToInt32(reader["CorrectCount"]), TotalQuestions=Convert.ToInt32(reader["TotalQuestions"]), SubmittedAt=DateTime.TryParse(reader["SubmittedAt"].ToString(), out var dt) ? dt : DateTime.Now, Details=reader["Details"]?.ToString() ?? "", DurationSpentSeconds=Convert.ToInt32(reader["DurationSpentSeconds"]) });
+            return list;
+        }
+
         public List<ExamResult> GetResultsByStudent(string studentName)
         {
             var list = new List<ExamResult>();
@@ -350,7 +506,7 @@ namespace App.Services
 
                 using var cmd = connection.CreateCommand();
                 cmd.CommandText = @"
-                    SELECT Id, ExamId, ExamTitle, StudentName, Score, CorrectCount, TotalQuestions, SubmittedAt, Details 
+                    SELECT Id, ExamId, ExamTitle, StudentName, Score, CorrectCount, TotalQuestions, SubmittedAt, Details, DurationSpentSeconds
                     FROM ExamResults 
                     WHERE StudentName = @StudentName 
                     ORDER BY Id DESC;";
@@ -367,7 +523,8 @@ namespace App.Services
                         StudentName = reader["StudentName"] != DBNull.Value ? reader["StudentName"].ToString() ?? "" : "",
                         Score = reader["Score"] != DBNull.Value ? Convert.ToDouble(reader["Score"]) : 0,
                         CorrectCount = reader["CorrectCount"] != DBNull.Value ? Convert.ToInt32(reader["CorrectCount"]) : 0,
-                        TotalQuestions = reader["TotalQuestions"] != DBNull.Value ? Convert.ToInt32(reader["TotalQuestions"]) : 0
+                        TotalQuestions = reader["TotalQuestions"] != DBNull.Value ? Convert.ToInt32(reader["TotalQuestions"]) : 0,
+                        DurationSpentSeconds = reader["DurationSpentSeconds"] != DBNull.Value ? Convert.ToInt32(reader["DurationSpentSeconds"]) : 0
                     };
 
                     if (reader["SubmittedAt"] != DBNull.Value)

@@ -13,5 +13,8 @@ namespace App.Models
         public int TotalQuestions { get; set; }
         public DateTime SubmittedAt { get; set; } = DateTime.Now;
         public string Details { get; set; } = string.Empty;
+        public int DurationSpentSeconds { get; set; }
+        public string DurationSpentText => DurationSpentSeconds <= 0 ? "Belirtilmemiş" : TimeSpan.FromSeconds(DurationSpentSeconds).ToString(@"hh\:mm\:ss");
+        public System.Collections.Generic.List<StudentAnswerRecord> Answers { get; set; } = new();
     }
 }

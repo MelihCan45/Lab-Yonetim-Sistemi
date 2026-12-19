@@ -21,10 +21,14 @@ namespace App.Views
 
         // Sadece sunucudan (eğitmenden) gelen sınavlar
         private List<Exam> _networkExams = new();
+        private List<ServerDiscoveryInfo> _discoveredServers = new();
+        private int _selectedServerPort = 5000;
 
         // Geri sayım sayacı değişkenleri
         private DispatcherTimer? _examTimer;
         private TimeSpan _remainingTime;
+        private DateTime _examStartedAt;
+        private bool _submissionInProgress;
 
         // Eğitmene canlı durum sinyali (HEARTBEAT) gönderen zamanlayıcı
         private DispatcherTimer? _heartbeatTimer;
@@ -36,9 +40,11 @@ namespace App.Views
             _examService = new ExamService();
             _logService = new LogService();
             _currentUser = currentUser;
+            TxtStudentWelcome.Text = currentUser == null ? "Hoş geldin!" : $"Merhaba, {currentUser.FullName} 👋";
+            UpdateStudentDashboardStats();
 
             StartHeartbeat();
-            LoadPublishedExams();
+            ShowConnectionPrompt();
         }
 
         public StudentView()
@@ -48,7 +54,59 @@ namespace App.Views
             _logService = new LogService();
 
             StartHeartbeat();
+            ShowConnectionPrompt();
+        }
+
+        private void ShowConnectionPrompt()
+        {
+            ActiveExamsListBox.ItemsSource = null;
+            TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
+            TxtStudentStatus.Text = "Öğretmen sunucusunu bulmak için 'Sunucuları Tara' düğmesine basın.";
+        }
+
+        private void OnTeacherServerSelectionChanged(object? sender, SelectionChangedEventArgs e)
+        {
+            if (CmbTeacherServers.SelectedItem is not ServerDiscoveryInfo selected)
+                return;
+
+            TxtServerIpInput.Text = selected.IpAddress;
+            _selectedServerPort = selected.Port > 0 ? selected.Port : 5000;
             LoadPublishedExams();
+        }
+
+        private async void OnDiscoverServersClick(object? sender, RoutedEventArgs e)
+        {
+            CmbTeacherServers.IsEnabled = false;
+            TxtStudentStatus.Foreground = Avalonia.Media.Brushes.LightBlue;
+            TxtStudentStatus.Text = "Ağdaki öğretmen bilgisayarları aranıyor...";
+            ActiveExamsListBox.ItemsSource = null;
+
+            try
+            {
+                _discoveredServers = await NetworkService.DiscoverServersAsync();
+                CmbTeacherServers.ItemsSource = _discoveredServers;
+
+                if (_discoveredServers.Count == 0)
+                {
+                    TxtServerIpInput.Text = string.Empty;
+                    TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
+                    TxtStudentStatus.Text = "Öğretmen sunucusu bulunamadı. Öğretmen uygulamasının açık ve iki bilgisayarın aynı yerel ağda olduğundan emin olun.";
+                    return;
+                }
+
+                // Tek sunucu varsa otomatik seçilir; birden fazlaysa ilk sonuç seçili gelir.
+                CmbTeacherServers.SelectedIndex = 0;
+            }
+            catch (Exception ex)
+            {
+                TxtServerIpInput.Text = string.Empty;
+                TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
+                TxtStudentStatus.Text = $"Sunucu araması başarısız: {ex.Message}";
+            }
+            finally
+            {
+                CmbTeacherServers.IsEnabled = true;
+            }
         }
 
         private void StartHeartbeat()
@@ -83,7 +141,7 @@ namespace App.Views
 
             Task.Run(async () =>
             {
-                await NetworkService.SendRequestAsync(serverIp, 5000, "HEARTBEAT", payload);
+                await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "HEARTBEAT", payload);
             });
         }
 
@@ -96,13 +154,13 @@ namespace App.Views
             {
                 ActiveExamsListBox.ItemsSource = null;
                 TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
-                TxtStudentStatus.Text = "Sınavları görmek için eğitmenin IP adresini girin.";
+                TxtStudentStatus.Text = "Sınavları görmek için önce öğretmen sunucusunu seçin.";
                 return;
             }
 
             try
             {
-                string jsonResponse = await NetworkService.SendRequestAsync(serverIp, 5000, "GET_EXAMS");
+                string jsonResponse = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "GET_EXAMS");
 
                 if (string.IsNullOrEmpty(jsonResponse))
                     throw new Exception("Sunucudan yanıt alınamadı.");
@@ -122,7 +180,7 @@ namespace App.Views
                 _networkExams = new List<Exam>();
                 ActiveExamsListBox.ItemsSource = null;
                 TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
-                TxtStudentStatus.Text = "Eğitmen sunucusuna bağlanılamadı. IP adresini kontrol edin.";
+                TxtStudentStatus.Text = "Öğretmen sunucusuna bağlanılamadı. Sunucunun açık ve erişilebilir olduğunu kontrol edin.";
                 return;
             }
 
@@ -152,7 +210,7 @@ namespace App.Views
                     if (string.IsNullOrWhiteSpace(serverIp))
                         throw new Exception();
 
-                    string check = await NetworkService.SendRequestAsync(serverIp, 5000, "GET_EXAMS");
+                    string check = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "GET_EXAMS");
                     if (string.IsNullOrEmpty(check))
                         throw new Exception();
 
@@ -184,7 +242,7 @@ namespace App.Views
                 _currentQuestions = new List<Question>();
                 try
                 {
-                    string qJson = await NetworkService.SendRequestAsync(serverIp, 5000, "GET_QUESTIONS", examId.ToString());
+                    string qJson = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "GET_QUESTIONS", examId.ToString());
                     if (!string.IsNullOrEmpty(qJson))
                     {
                         var qFromNetwork = System.Text.Json.JsonSerializer.Deserialize<List<Question>>(qJson);
@@ -207,6 +265,40 @@ namespace App.Views
                     return;
                 }
 
+                int durationMinutes = _currentExam.DurationMinutes;
+                if (durationMinutes <= 0)
+                {
+                    TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
+                    TxtStudentStatus.Text = "Sınav süresi geçersiz. Öğretmenle iletişime geçin.";
+                    return;
+                }
+
+                // Sınav girişini öğretmen bilgisayarındaki veritabanında tek seferlik ayır.
+                try
+                {
+                    var startRequest = new ExamStartRequest
+                    {
+                        ExamId = examId,
+                        StudentKey = _currentUser?.Username ?? _currentUser?.FullName ?? "Bilinmeyen Öğrenci",
+                        StudentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci"
+                    };
+                    string startResponse = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "START_EXAM", System.Text.Json.JsonSerializer.Serialize(startRequest));
+                    if (!string.Equals(startResponse, "STARTED", StringComparison.OrdinalIgnoreCase))
+                    {
+                        TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
+                        TxtStudentStatus.Text = startResponse == "ALREADY_ATTEMPTED"
+                            ? "Bu sınava daha önce katıldın. Aynı sınava yalnızca bir kez girebilirsin."
+                            : "Sınav başlatılamadı. Öğretmen sunucusunu kontrol edip tekrar dene.";
+                        return;
+                    }
+                }
+                catch
+                {
+                    TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
+                    TxtStudentStatus.Text = "Sınav giriş hakkı sunucuda doğrulanamadı. Bağlantını kontrol et.";
+                    return;
+                }
+
                 TxtExamTitleHeader.Text = _currentExam.Title;
                 ExamQuestionsTakeListBox.ItemsSource = _currentQuestions;
 
@@ -220,8 +312,10 @@ namespace App.Views
                 // Arayüz elemanları oluştuktan sonra soru türüne göre panelleri ayarla
                 Dispatcher.UIThread.Post(AdjustQuestionControls, DispatcherPriority.Loaded);
 
-                // Sınav süresini başlat (varsayılan 15 dk)
-                int durationMinutes = _currentExam.DurationMinutes > 0 ? _currentExam.DurationMinutes : 15;
+                // Sınav süresi öğretmenin kaydettiği sınav kaydından alınır.
+                _examStartedAt = DateTime.Now;
+                _submissionInProgress = false;
+                UpdateAnsweredCount();
                 _currentActivityStatus = $"Sınavda: {_currentExam.Title}";
                 SendHeartbeatNow();
                 StartTimer(durationMinutes);
@@ -274,6 +368,7 @@ namespace App.Views
             {
                 _remainingTime = _remainingTime.Subtract(TimeSpan.FromSeconds(1));
                 UpdateTimerText();
+                UpdateAnsweredCount();
 
                 if (_remainingTime.TotalSeconds <= 60)
                 {
@@ -296,7 +391,8 @@ namespace App.Views
             var timerBox = this.FindControl<TextBlock>("TxtTimer");
             if (timerBox != null)
             {
-                timerBox.Text = _remainingTime.ToString(@"mm\:ss");
+                int totalMinutes = (int)Math.Floor(_remainingTime.TotalMinutes);
+                timerBox.Text = $"{totalMinutes:00}:{_remainingTime.Seconds:00}";
             }
         }
 
@@ -310,10 +406,10 @@ namespace App.Views
             }
         }
 
-        private void AutoSubmitOnTimeOut()
+        private async void AutoSubmitOnTimeOut()
         {
             Console.WriteLine(">>> SÜRE DOLDU! OTOMATİK TESLİM EDİLİYOR... <<<");
-            SubmitExam(isAutoSubmit: true);
+            await SubmitExamAsync(isAutoSubmit: true);
         }
 
         private void OnOptionChecked(object? sender, RoutedEventArgs e)
@@ -324,30 +420,117 @@ namespace App.Views
             }
         }
 
-        private void OnSubmitExamClick(object? sender, RoutedEventArgs e)
+        private async void OnSubmitExamClick(object? sender, RoutedEventArgs e)
         {
             StopTimer();
-            SubmitExam(isAutoSubmit: false);
+            await SubmitExamAsync(isAutoSubmit: false);
         }
 
-        private void SubmitExam(bool isAutoSubmit)
+        private async void OnRunCodeClick(object? sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.DataContext is not Question question)
+                return;
+            await RunCodeForQuestionAsync(question, button, showStatus: true);
+        }
+
+        private async Task RunCodeForQuestionAsync(Question question, Button? button = null, bool showStatus = true)
+        {
+            if (string.IsNullOrWhiteSpace(question.StudentCode))
+            {
+                question.CodeStatus = "Önce C kodunuzu yazın.";
+                return;
+            }
+            string serverIp = TxtServerIpInput?.Text?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(serverIp) || _currentExam == null)
+            {
+                question.CodeStatus = "Öğretmen sunucusuna bağlantı kurulamadı.";
+                return;
+            }
+
+            if (button != null) button.IsEnabled = false;
+            question.CodeStatus = "Kod öğretmen bilgisayarında güvenli Docker ortamında derleniyor ve test ediliyor...";
+            try
+            {
+                var request = new CodeExecutionRequest
+                {
+                    ExamId = _currentExam.Id,
+                    QuestionId = question.Id,
+                    StudentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci",
+                    SourceCode = question.StudentCode
+                };
+                string json = System.Text.Json.JsonSerializer.Serialize(request);
+                string raw = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "RUN_CODE", json);
+                if (string.IsNullOrWhiteSpace(raw))
+                    throw new Exception("Öğretmen sunucusundan yanıt alınamadı.");
+                var result = System.Text.Json.JsonSerializer.Deserialize<CodeExecutionResponse>(raw);
+                if (result == null) throw new Exception("Sunucu yanıtı okunamadı.");
+
+                question.CodeWasRun = result.Compiled;
+                question.LastRunSourceCode = question.StudentCode;
+                question.CodePointsEarned = result.PointsAwarded;
+                question.CodePassedCount = result.TestsPassed;
+                question.CodeTotalCount = result.TotalTests;
+                if (!result.Compiled)
+                {
+                    question.CodePointsEarned = 0;
+                    question.CodeStatus = "Derleme başarısız: " + result.ErrorMessage +
+                        (string.IsNullOrWhiteSpace(result.CompileOutput) ? "" : Environment.NewLine + result.CompileOutput);
+                }
+                else
+                {
+                    string tests = string.Join(" | ", result.TestResults.Select(t =>
+                        $"Test {t.TestNumber}: {(t.Passed ? "GEÇTİ" : "KALDI")}" +
+                        (string.IsNullOrWhiteSpace(t.ErrorMessage) ? "" : $" ({t.ErrorMessage})")));
+                    question.CodeStatus = $"Derleme başarılı. Test: {result.TestsPassed}/{result.TotalTests}. Kod puanı: {result.PointsAwarded:F2}/{result.PointsPossible:F2}. " +
+                        $"Tahmini zaman: {result.EstimatedTimeComplexity}; bellek: {result.EstimatedSpaceComplexity}. " + tests +
+                        (string.IsNullOrWhiteSpace(result.AnalysisNote) ? "" : Environment.NewLine + result.AnalysisNote);
+                }
+                UpdateAnsweredCount();
+            }
+            catch (Exception ex)
+            {
+                question.CodeWasRun = false;
+                question.CodePointsEarned = 0;
+                question.CodeStatus = "Kod değerlendirme yapılamadı: " + ex.Message;
+            }
+            finally
+            {
+                if (button != null) button.IsEnabled = true;
+            }
+        }
+
+        private async Task SubmitExamAsync(bool isAutoSubmit)
         {
             if (_currentQuestions.Count == 0 || _currentExam == null)
             {
                 return;
             }
 
+            if (_submissionInProgress) return;
+            _submissionInProgress = true;
+            foreach (var codingQuestion in _currentQuestions.Where(q => q.IsCoding && !string.IsNullOrWhiteSpace(q.StudentCode)))
+            {
+                if (!codingQuestion.CodeWasRun || codingQuestion.LastRunSourceCode != codingQuestion.StudentCode)
+                    await RunCodeForQuestionAsync(codingQuestion, showStatus: false);
+            }
             int correctCount = 0;
             int totalQuestions = _currentQuestions.Count;
             var detailsList = new List<string>();
+            var answerRecords = new List<StudentAnswerRecord>();
 
             for (int i = 0; i < _currentQuestions.Count; i++)
             {
                 var question = _currentQuestions[i];
-                string studentAnswer = question.StudentAnswer?.Trim() ?? "";
+                string studentAnswer = question.IsCoding ? question.StudentCode : (question.StudentAnswer?.Trim() ?? "");
                 bool isCorrect = false;
 
-                if (question.QuestionType == "Classic")
+                if (question.IsCoding)
+                {
+                    isCorrect = question.CodeTotalCount > 0 && question.CodePointsEarned >= question.Points - 0.01;
+                    if (isCorrect) correctCount++;
+                    detailsList.Add($"{i + 1}. Soru (C): Test {question.CodePassedCount}/{question.CodeTotalCount}, kod puanı {question.CodePointsEarned:F2}/{question.Points:F2}");
+                }
+                else if (question.QuestionType == "Classic")
                 {
                     if (!string.IsNullOrEmpty(studentAnswer))
                     {
@@ -380,10 +563,28 @@ namespace App.Views
                     }
                     detailsList.Add($"{i + 1}. Soru (Test): Seçilen [{studentAnswer}] [{(isCorrect ? "Doğru" : "Yanlış")}]");
                 }
+                string recordedAnswer = question.IsCoding
+                    ? $"C kodu gönderildi • Test: {question.CodePassedCount}/{question.CodeTotalCount} • Puan: {question.CodePointsEarned:F2}/{question.Points:F2}"
+                    : studentAnswer;
+                answerRecords.Add(new StudentAnswerRecord { QuestionId = question.Id, QuestionNumber = i + 1, AnswerText = recordedAnswer, IsCorrect = isCorrect, QuestionType = question.QuestionType });
             }
 
+            if (answerRecords.Count == 0)
+            {
+                for (int i = 0; i < _currentQuestions.Count; i++)
+                {
+                    var q = _currentQuestions[i];
+                    string answer = q.StudentAnswer?.Trim() ?? string.Empty;
+                    bool correct = !string.IsNullOrWhiteSpace(answer) && answer.Equals(q.CorrectAnswer?.Trim(), StringComparison.OrdinalIgnoreCase);
+                    answerRecords.Add(new StudentAnswerRecord { QuestionId = q.Id, QuestionNumber = i + 1, AnswerText = answer, IsCorrect = correct, QuestionType = q.QuestionType });
+                }
+            }
             string allDetails = string.Join(" | ", detailsList);
-            double score = ((double)correctCount / totalQuestions) * 100;
+            double totalPoints = _currentQuestions.Sum(q => Math.Max(0, q.Points));
+            double earnedPoints = _currentQuestions.Sum(q => q.IsCoding
+                ? Math.Clamp(q.CodePointsEarned, 0, Math.Max(0, q.Points))
+                : (answerRecords.Any(a => a.QuestionId == q.Id && a.IsCorrect) ? Math.Max(0, q.Points) : 0));
+            double score = totalPoints <= 0 ? 0 : earnedPoints * 100.0 / totalPoints;
             string studentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci";
 
             var result = new ExamResult
@@ -395,21 +596,28 @@ namespace App.Views
                 CorrectCount = correctCount,
                 TotalQuestions = totalQuestions,
                 SubmittedAt = DateTime.Now,
-                Details = allDetails
+                Details = allDetails,
+                DurationSpentSeconds = Math.Max(0, (int)(DateTime.Now - _examStartedAt).TotalSeconds),
+                Answers = answerRecords
             };
 
             // 1. Önce Ağ Üzerinden Eğitmen Bilgisayarına Gönder
             string serverIp = TxtServerIpInput?.Text?.Trim() ?? "127.0.0.1";
             string resultJson = System.Text.Json.JsonSerializer.Serialize(result);
 
-            Task.Run(async () =>
+            string submitResponse = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "SUBMIT_RESULT", resultJson);
+            if (!string.Equals(submitResponse, "SUCCESS", StringComparison.OrdinalIgnoreCase))
             {
-                await NetworkService.SendRequestAsync(serverIp, 5000, "SUBMIT_RESULT", resultJson);
-            });
+                _submissionInProgress = false;
+                TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
+                TxtStudentStatus.Text = "Teslim sunucuya iletilemedi. Bağlantıyı kontrol edip yeniden deneyin.";
+                return;
+            }
 
             // 2. Yerel Veritabanı ve Log Dosyasına Kaydet
             _examService.SaveExamResult(result);
             _logService.SinavGonderimKaydet(studentName, $"{_currentExam.Title} -> {allDetails}", (int)score);
+            UpdateStudentDashboardStats();
             _currentActivityStatus = $"Teslim Etti: {_currentExam.Title} (Puan: {score:F0})";
             SendHeartbeatNow();
             // Eğitmene sınavı teslim ettiğini canlı bildir
@@ -418,6 +626,7 @@ namespace App.Views
 
             TakeExamPanel.IsVisible = false;
             ExamListPanel.IsVisible = true;
+            _submissionInProgress = false;
 
             if (isAutoSubmit)
             {
@@ -433,46 +642,87 @@ namespace App.Views
             LoadPublishedExams();
         }
 
+        private void SetStudentTab(string activeTab)
+        {
+            BtnTabActiveExams.Background = Avalonia.Media.Brush.Parse(activeTab == "active" ? "#0e639c" : "#333333");
+            BtnTabMyExams.Background = Avalonia.Media.Brush.Parse(activeTab == "mine" ? "#0e639c" : "#333333");
+            BtnTabPastExams.Background = Avalonia.Media.Brush.Parse(activeTab == "results" ? "#0e639c" : "#333333");
+            ExamListPanel.IsVisible = activeTab == "active";
+            MyExamsPanel.IsVisible = activeTab == "mine";
+            PastExamsPanel.IsVisible = activeTab == "results";
+            TakeExamPanel.IsVisible = false;
+        }
+
         private void OnActiveExamsTabClick(object? sender, RoutedEventArgs e)
         {
-            BtnTabActiveExams.Background = Avalonia.Media.Brush.Parse("#0e639c");
-            BtnTabPastExams.Background = Avalonia.Media.Brush.Parse("#333333");
-
-            ExamListPanel.IsVisible = true;
-            PastExamsPanel.IsVisible = false;
-            TakeExamPanel.IsVisible = false;
-
+            SetStudentTab("active");
             LoadPublishedExams();
         }
 
-        private void OnPastExamsTabClick(object? sender, RoutedEventArgs e)
+        private async void OnMyExamsTabClick(object? sender, RoutedEventArgs e)
         {
+            SetStudentTab("mine");
+            string studentName = _currentUser?.FullName ?? string.Empty;
+            var myExams = _examService.GetResultsByStudent(studentName);
             try
             {
-                BtnTabActiveExams.Background = Avalonia.Media.Brush.Parse("#333333");
-                BtnTabPastExams.Background = Avalonia.Media.Brush.Parse("#0e639c");
-
-                ExamListPanel.IsVisible = false;
-                PastExamsPanel.IsVisible = true;
-                TakeExamPanel.IsVisible = false;
-
-                string studentName = _currentUser?.FullName ?? "";
-                var pastResults = _examService.GetResultsByStudent(studentName);
-                PastExamsListBox.ItemsSource = pastResults;
-
-                if (pastResults == null || pastResults.Count == 0)
+                string serverIp = TxtServerIpInput?.Text?.Trim() ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(serverIp))
                 {
-                    TxtPastExamsStatus.Text = "Henüz tamamladığınız bir sınav bulunmuyor.";
-                }
-                else
-                {
-                    TxtPastExamsStatus.Text = $"Toplam {pastResults.Count} sınav tamamlandı.";
+                    string json = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "GET_MY_EXAMS", studentName);
+                    var remote = System.Text.Json.JsonSerializer.Deserialize<List<ExamResult>>(json);
+                    if (remote != null) myExams = remote;
                 }
             }
-            catch (Exception ex)
+            catch { /* Yerel geçmiş sunucuya erişilemediğinde yedek olarak gösterilir. */ }
+
+            MyExamsListBox.ItemsSource = myExams;
+            TxtMyExamsStatus.Text = myExams.Count == 0
+                ? "Henüz katıldığın bir sınav bulunmuyor."
+                : $"Toplam {myExams.Count} sınava katıldın. Tekrar giriş yapılamayan sınavlar da burada görünür.";
+        }
+
+        private async void OnPastExamsTabClick(object? sender, RoutedEventArgs e)
+        {
+            SetStudentTab("results");
+            string studentName = _currentUser?.FullName ?? string.Empty;
+            var pastResults = _examService.GetPublishedResultsByStudent(studentName);
+            try
             {
-                Console.WriteLine($">>> HATA (OnPastExamsTabClick): {ex.Message}");
+                string serverIp = TxtServerIpInput?.Text?.Trim() ?? string.Empty;
+                if (!string.IsNullOrWhiteSpace(serverIp))
+                {
+                    string json = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "GET_PUBLISHED_RESULTS", studentName);
+                    var remote = System.Text.Json.JsonSerializer.Deserialize<List<ExamResult>>(json);
+                    if (remote != null) pastResults = remote;
+                }
             }
+            catch { /* Sunucuya erişilemiyorsa yerel yayınlanmış sonuçlar gösterilir. */ }
+
+            PastExamsListBox.ItemsSource = pastResults;
+            TxtPastExamsStatus.Text = pastResults.Count == 0
+                ? "Henüz yayınlanmış bir sınav sonucun bulunmuyor."
+                : $"Yayınlanan {pastResults.Count} sınav sonucunu görüntülüyorsun.";
+            UpdateStudentDashboardStats();
+        }
+
+        private void UpdateStudentDashboardStats()
+        {
+            if (TxtStudentQuickStats == null) return;
+            string studentName = _currentUser?.FullName ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(studentName)) return;
+            var results = _examService.GetPublishedResultsByStudent(studentName);
+            double average = results.Count == 0 ? 0 : results.Average(x => x.Score);
+            TxtStudentQuickStats.Text = $"Tamamlanan sınav: {results.Count}   •   Ortalama puan: {average:F1}   •   Toplam sınav süresi: {TimeSpan.FromSeconds(results.Sum(x => x.DurationSpentSeconds)):g}";
+        }
+
+        private void UpdateAnsweredCount()
+        {
+            if (TxtAnsweredCount == null || _currentQuestions.Count == 0) return;
+            int answered = _currentQuestions.Count(q => q.IsCoding
+                ? !string.IsNullOrWhiteSpace(q.StudentCode)
+                : !string.IsNullOrWhiteSpace(q.StudentAnswer));
+            TxtAnsweredCount.Text = $"Cevaplanan: {answered}/{_currentQuestions.Count}";
         }
 
         private void OnLogoutClick(object? sender, RoutedEventArgs e)
@@ -490,7 +740,7 @@ namespace App.Views
             if (string.IsNullOrWhiteSpace(serverIp)) return;
 
             string studentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci";
-            Task.Run(() => NetworkService.SendRequestAsync(serverIp, 5000, "HEARTBEAT", $"{studentName}|{status}"));
+            Task.Run(() => NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "HEARTBEAT", $"{studentName}|{status}"));
         }
     }
 }

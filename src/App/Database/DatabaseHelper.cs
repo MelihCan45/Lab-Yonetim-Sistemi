@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using System.IO;
+using App.Services;
 
 namespace App.Database
 {
@@ -35,7 +36,8 @@ namespace App.Database
                         OptionB TEXT,
                         OptionC TEXT,
                         OptionD TEXT,
-                        CorrectAnswer TEXT NOT NULL
+                        CorrectAnswer TEXT NOT NULL,
+                        Points REAL NOT NULL DEFAULT 10
                     );
 
                     CREATE TABLE IF NOT EXISTS Exams (
@@ -43,6 +45,7 @@ namespace App.Database
                         Title TEXT NOT NULL,
                         Description TEXT,
                         Status TEXT NOT NULL DEFAULT 'Draft',
+                        Duration INTEGER NOT NULL DEFAULT 15,
                         CreatedAt TEXT NOT NULL
                     );
 
@@ -54,6 +57,48 @@ namespace App.Database
                         FOREIGN KEY (QuestionId) REFERENCES Questions(Id)
                     );
 
+                    CREATE TABLE IF NOT EXISTS CodingQuestionSettings (
+                        QuestionId INTEGER PRIMARY KEY,
+                        ExpectedTimeComplexity TEXT NOT NULL DEFAULT 'O(n)',
+                        ExpectedSpaceComplexity TEXT NOT NULL DEFAULT 'O(1)',
+                        TimeLimitSeconds INTEGER NOT NULL DEFAULT 5,
+                        MemoryLimitMb INTEGER NOT NULL DEFAULT 128,
+                        TestCaseWeight REAL NOT NULL DEFAULT 80,
+                        ComplexityWeight REAL NOT NULL DEFAULT 20,
+                        FOREIGN KEY (QuestionId) REFERENCES Questions(Id) ON DELETE CASCADE
+                    );
+
+                    CREATE TABLE IF NOT EXISTS CodingTestCases (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        QuestionId INTEGER NOT NULL,
+                        Input TEXT NOT NULL,
+                        ExpectedOutput TEXT NOT NULL,
+                        IsHidden INTEGER NOT NULL DEFAULT 1,
+                        FOREIGN KEY (QuestionId) REFERENCES Questions(Id) ON DELETE CASCADE
+                    );
+
+                    CREATE TABLE IF NOT EXISTS StudentAnswers (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT, ExamId INTEGER NOT NULL,
+                        StudentName TEXT NOT NULL, QuestionId INTEGER, QuestionNumber INTEGER,
+                        AnswerText TEXT, IsCorrect INTEGER, SubmittedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    CREATE TABLE IF NOT EXISTS CodeSubmissions (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT, ExamId INTEGER NOT NULL, QuestionId INTEGER NOT NULL,
+                        StudentName TEXT NOT NULL, SourceCode TEXT NOT NULL,
+                        CompileStatus TEXT NOT NULL DEFAULT 'NotRun', SubmittedAt TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                    );
+                    CREATE TABLE IF NOT EXISTS TestCaseResults (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT, SubmissionId INTEGER NOT NULL, TestCaseId INTEGER,
+                        Passed INTEGER NOT NULL, ExecutionMilliseconds REAL, ErrorMessage TEXT,
+                        FOREIGN KEY(SubmissionId) REFERENCES CodeSubmissions(Id) ON DELETE CASCADE
+                    );
+                    CREATE TABLE IF NOT EXISTS CodeAnalysis (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT, SubmissionId INTEGER NOT NULL, InputSize INTEGER,
+                        ExecutionMilliseconds REAL, MemoryBytes INTEGER, EstimatedTimeComplexity TEXT,
+                        EstimatedSpaceComplexity TEXT, ComplexityConfidence REAL,
+                        FOREIGN KEY(SubmissionId) REFERENCES CodeSubmissions(Id) ON DELETE CASCADE
+                    );
+
                     -- YENİ EKLENEN SINAV SONUÇLARI TABLOSU
                     CREATE TABLE IF NOT EXISTS ExamResults (
                         Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,23 +108,87 @@ namespace App.Database
                         Score REAL NOT NULL,
                         CorrectCount INTEGER NOT NULL,
                         TotalQuestions INTEGER NOT NULL,
-                        SubmittedAt TEXT NOT NULL
+                        SubmittedAt TEXT NOT NULL,
+                        Details TEXT,
+                        DurationSpentSeconds INTEGER NOT NULL DEFAULT 0,
+                        IsPublished INTEGER NOT NULL DEFAULT 0
                     );
 
-                    INSERT OR IGNORE INTO Users (Username, Password, Role, FullName) 
-                    VALUES ('egetmen', '123456', 'Teacher', 'Melike Hoca');
+                    CREATE TABLE IF NOT EXISTS ExamAttempts (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ExamId INTEGER NOT NULL,
+                        StudentKey TEXT NOT NULL,
+                        StudentName TEXT NOT NULL,
+                        StartedAt TEXT NOT NULL,
+                        Status TEXT NOT NULL DEFAULT 'Started',
+                        UNIQUE(ExamId, StudentKey)
+                    );
 
-                    INSERT OR IGNORE INTO Users (Username, Password, Role, FullName) 
-                    VALUES ('ogrenci1', '123456', 'Student', 'Melihcan Tokdemir');
                 ";
                 command.ExecuteNonQuery();
+                // Eski veritabanlarına yeni alanları veri kaybetmeden ekle.
+                TryAddColumn(connection, "Exams", "Duration", "INTEGER NOT NULL DEFAULT 15");
+                TryAddColumn(connection, "Questions", "Points", "REAL NOT NULL DEFAULT 10");
+                TryAddColumn(connection, "ExamResults", "Details", "TEXT");
+                TryAddColumn(connection, "ExamResults", "DurationSpentSeconds", "INTEGER NOT NULL DEFAULT 0");
+                TryAddColumn(connection, "ExamResults", "IsPublished", "INTEGER NOT NULL DEFAULT 0");
+                // Önceki sürümlerde tamamlanmış sınavları da tekrar girişe kapat.
+                using (var backfill = connection.CreateCommand())
+                {
+                    backfill.CommandText = @"INSERT OR IGNORE INTO ExamAttempts (ExamId, StudentKey, StudentName, StartedAt, Status)
+                        SELECT ExamId, StudentName, StudentName, SubmittedAt, 'Submitted' FROM ExamResults;";
+                    backfill.ExecuteNonQuery();
+                }
+
+                // Eski öğretmen hesabının kullanıcı adını, parolasını ve kimliğini koruyarak değiştir.
+                using (var rename = connection.CreateCommand())
+                {
+                    rename.CommandText = @"UPDATE Users SET Username='ogretmen'
+                        WHERE Username='egetmen'
+                        AND NOT EXISTS (SELECT 1 FROM Users WHERE Username='ogretmen');";
+                    rename.ExecuteNonQuery();
+                }
+
+                // Varsayılan hesaplar yalnızca ilk kurulumda eklenir; parolalar hash tutulur.
+                SeedDefaultUser(connection, "ogretmen", "123456", "Teacher", "Melike Hoca");
+                SeedDefaultUser(connection, "ogrenci1", "123456", "Student", "Melihcan Tokdemir");
             }
+        }
+
+
+        private static void TryAddColumn(SqliteConnection connection, string table, string column, string definition)
+        {
+            using var check = connection.CreateCommand();
+            check.CommandText = $"PRAGMA table_info({table});";
+            using var reader = check.ExecuteReader();
+            while (reader.Read())
+                if (string.Equals(reader["name"]?.ToString(), column, System.StringComparison.OrdinalIgnoreCase))
+                    return;
+            reader.Close();
+            using var alter = connection.CreateCommand();
+            alter.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition};";
+            alter.ExecuteNonQuery();
+        }
+
+        private static void SeedDefaultUser(SqliteConnection connection, string username, string password, string role, string fullName)
+        {
+            using var seed = connection.CreateCommand();
+            seed.CommandText = @"INSERT OR IGNORE INTO Users (Username, Password, Role, FullName)
+                                 VALUES ($username, $password, $role, $fullName);";
+            seed.Parameters.AddWithValue("$username", username);
+            seed.Parameters.AddWithValue("$password", PasswordHasher.Hash(password));
+            seed.Parameters.AddWithValue("$role", role);
+            seed.Parameters.AddWithValue("$fullName", fullName);
+            seed.ExecuteNonQuery();
         }
 
         public static SqliteConnection GetConnection()
         {
             var connection = new SqliteConnection(ConnectionString);
             connection.Open();
+            using var pragma = connection.CreateCommand();
+            pragma.CommandText = "PRAGMA foreign_keys = ON;";
+            pragma.ExecuteNonQuery();
             return connection;
         }
     }

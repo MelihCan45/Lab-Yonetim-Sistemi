@@ -91,6 +91,13 @@
                             Foreground="White"
                             Padding="16,8"/>
 
+                    <Button x:Name="MenuReportsButton"
+                            Content="Raporlama ve Analiz"
+                            Click="OnMenuReportsClicked"
+                            Background="#333333"
+                            Foreground="White"
+                            Padding="16,8"/>
+
                     <!-- PDF Şartname İsteri: Sınav Logları Butonu -->
                     <Button x:Name="MenuLogsButton"
                             Content="Sınav Logları"
@@ -186,6 +193,19 @@
                                            Foreground="#9cdcfe"
                                            FontSize="12"/>
 
+                                <TextBlock Text="{Binding QuestionType, StringFormat='Soru Türü: {0}'}"
+                                           Foreground="#c586c0"
+                                           FontSize="12"/>
+                                <TextBlock Text="{Binding Points, StringFormat='Soru Puanı: {0}'}" Foreground="#4ec9b0" FontSize="12"/>
+
+                                <TextBlock Text="{Binding ExpectedTimeComplexity, StringFormat='Beklenen Zaman: {0}'}"
+                                           Foreground="#d7ba7d"
+                                           FontSize="12"/>
+
+                                <TextBlock Text="{Binding ExpectedSpaceComplexity, StringFormat='Beklenen Bellek: {0}'}"
+                                           Foreground="#d7ba7d"
+                                           FontSize="12"/>
+
                                 <TextBlock Text="{Binding CorrectAnswer, StringFormat='Doğru Cevap: {0}'}"
                                            Foreground="#ce9178"
                                            FontSize="12"/>
@@ -230,9 +250,7 @@
                       IsVisible="False">
 
             <StackPanel Margin="20"
-                        Spacing="8"
-                        MaxWidth="600"
-                        HorizontalAlignment="Left">
+                        Spacing="8" HorizontalAlignment="Stretch">
 
                 <TextBlock Text="Yeni Soru Ekle"
                            Foreground="#4ec9b0"
@@ -249,6 +267,7 @@
                           HorizontalAlignment="Stretch">
                     <ComboBoxItem Content="Çoktan Seçmeli"/>
                     <ComboBoxItem Content="Klasik (Açık Uçlu)"/>
+                    <ComboBoxItem Content="C Programlama"/>
                 </ComboBox>
 
                 <TextBlock Text="Soru Metni:"
@@ -262,6 +281,9 @@
                          Foreground="White"
                          BorderBrush="#555555"
                          BorderThickness="1"/>
+
+                <TextBlock Text="Puan (0,5 - 100):" Foreground="White"/>
+                <TextBox x:Name="TxtQuestionPoints" Text="10" Width="140" HorizontalAlignment="Left" Background="#2D2D30" Foreground="White" BorderBrush="#555555" BorderThickness="1"/>
 
                 <TextBlock Text="Kategori:"
                            Foreground="White"/>
@@ -313,6 +335,39 @@
                          BorderBrush="#555555"
                          BorderThickness="1" />
 
+                <!-- C PROGRAMLAMA SORUSU AYARLARI -->
+                <StackPanel x:Name="CodingPanel" IsVisible="False" Spacing="7">
+                    <TextBlock Text="C Programlama Değerlendirme Ayarları" Foreground="#4ec9b0" FontSize="16" FontWeight="Bold" Margin="0,10,0,2"/>
+                    <TextBlock Text="Beklenen zaman karmaşıklığı (örn. O(n))" Foreground="White"/>
+                    <ComboBox x:Name="CmbExpectedTime" SelectedIndex="2" Background="#2D2D30" Foreground="White">
+                        <ComboBoxItem Content="O(1)"/><ComboBoxItem Content="O(log n)"/><ComboBoxItem Content="O(n)"/><ComboBoxItem Content="O(n log n)"/><ComboBoxItem Content="O(n²)"/><ComboBoxItem Content="O(n³)"/><ComboBoxItem Content="O(2ⁿ)"/>
+                    </ComboBox>
+                    <TextBlock Text="Beklenen bellek karmaşıklığı" Foreground="White"/>
+                    <ComboBox x:Name="CmbExpectedSpace" SelectedIndex="0" Background="#2D2D30" Foreground="White">
+                        <ComboBoxItem Content="O(1)"/><ComboBoxItem Content="O(log n)"/><ComboBoxItem Content="O(n)"/><ComboBoxItem Content="O(n²)"/>
+                    </ComboBox>
+                    <TextBlock Text="Zaman sınırı (saniye)" Foreground="White"/>
+                    <TextBox x:Name="TxtCodeTimeLimit" Text="5" Background="#2D2D30" Foreground="White"/>
+                    <TextBlock Text="Bellek sınırı (MB)" Foreground="White"/>
+                    <TextBox x:Name="TxtCodeMemoryLimit" Text="128" Background="#2D2D30" Foreground="White"/>
+                    <TextBlock Text="Puan ağırlıkları (toplam 100 olmalı)" Foreground="#9cdcfe" FontWeight="SemiBold"/>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <StackPanel Grid.Column="0" Spacing="3">
+                            <TextBlock Text="Test başarısı (%)" Foreground="White" FontSize="12"/>
+                            <TextBox x:Name="TxtCodeTestWeight" Text="80" Background="#2D2D30" Foreground="White"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Text="Karmaşıklık (%)" Foreground="White" FontSize="12"/>
+                            <TextBox x:Name="TxtCodeComplexityWeight" Text="20" Background="#2D2D30" Foreground="White"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="Test girdileri (çok satırlı testleri boş satırla ayırın)" Foreground="White"/>
+                    <TextBox x:Name="TxtTestInputs" Height="100" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="Örnek tek test:&#10;6&#10;12 5 8 20 20 15&#10;&#10;Birden fazla test için araya boş satır koyun." Background="#2D2D30" Foreground="White"/>
+                    <TextBlock Text="Beklenen çıktılar (her test için çıktı; çok satırlı çıktıları boş satırla ayırın)" Foreground="White"/>
+                    <TextBox x:Name="TxtExpectedOutputs" Height="100" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="Örnek:&#10;15" Background="#2D2D30" Foreground="White"/>
+                    <TextBlock Text="Not: Test caseler veritabanında gizli olarak saklanır; öğrenciye gönderilmez." Foreground="#d7ba7d" TextWrapping="Wrap"/>
+                </StackPanel>
+
                 <TextBlock x:Name="TxtStatus"
                            Foreground="#ce9178"
                            TextWrapping="Wrap"/>
@@ -341,9 +396,7 @@
                       IsVisible="False">
 
             <StackPanel Margin="20"
-                        Spacing="12"
-                        MaxWidth="700"
-                        HorizontalAlignment="Left">
+                        Spacing="12" HorizontalAlignment="Stretch">
 
                 <TextBlock Text="Yeni Sınav Oluştur"
                            Foreground="#4ec9b0"
@@ -391,43 +444,65 @@
                                    Foreground="#c5c5c5"
                                    TextWrapping="Wrap"/>
 
-                        <TextBlock Text="Birden fazla soru seçmek için Ctrl tuşunu basılı tut."
+                        <TextBlock Text="Eklemek istediğin soruların yanındaki kutucuğu işaretle."
                                    Foreground="#9d9d9d"
                                    FontSize="12"
                                    TextWrapping="Wrap"/>
 
                         <ListBox x:Name="ExamQuestionListBox"
                                  Height="260"
-                                 SelectionMode="Multiple"
                                  Background="#2d2d30"
                                  Foreground="White">
 
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="models:Question">
-
                                     <Border Padding="8"
                                             BorderBrush="#3e3e42"
                                             BorderThickness="0,0,0,1">
-
-                                        <StackPanel Spacing="4">
-
-                                            <TextBlock Text="{Binding QuestionText}"
-                                                       Foreground="White"
-                                                       FontWeight="Bold"
-                                                       TextWrapping="Wrap"/>
-
-                                            <TextBlock Text="{Binding Category, StringFormat='Kategori: {0}'}"
-                                                       Foreground="#9cdcfe"
-                                                       FontSize="12"/>
-
-                                            <TextBlock Text="{Binding CorrectAnswer, StringFormat='Doğru Cevap: {0}'}"
-                                                       Foreground="#ce9178"
-                                                       FontSize="12"/>
-                                        </StackPanel>
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                            <CheckBox Grid.Column="0"
+                                                      VerticalAlignment="Center"
+                                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                      Click="OnExamQuestionSelectionChanged"/>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <TextBlock Text="{Binding QuestionText}"
+                                                           Foreground="White"
+                                                           FontWeight="Bold"
+                                                           TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Category, StringFormat='Kategori: {0}'}"
+                                                           Foreground="#9cdcfe"
+                                                           FontSize="12"/>
+                                                <TextBlock Text="{Binding Points, StringFormat='Soru Puanı: {0:0.##}'}"
+                                                           Foreground="#4ec9b0"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding CorrectAnswer, StringFormat='Doğru Cevap: {0}'}"
+                                                           Foreground="#ce9178"
+                                                           FontSize="12"/>
+                                            </StackPanel>
+                                        </Grid>
                                     </Border>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
+
+                        <Border Background="#202020" CornerRadius="6" Padding="10">
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="TxtSelectedQuestionCount"
+                                           Text="Seçilen soru: 0"
+                                           Foreground="#dcdcdc"/>
+                                <TextBlock x:Name="TxtSelectedPoints"
+                                           Text="Toplam puan: 0 / 100"
+                                           Foreground="#4ec9b0"
+                                           FontSize="16"
+                                           FontWeight="Bold"/>
+                                <TextBlock x:Name="TxtPointsWarning"
+                                           IsVisible="False"
+                                           Text="Toplam puan 100'ü aşamaz. Kaydetme ve yayınlama devre dışı bırakılır."
+                                           Foreground="#ff6b6b"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
 
                         <TextBlock Text="Henüz soru eklemediysen önce Soru Ekle ekranından soru oluştur."
                                    Foreground="#ce9178"
@@ -471,9 +546,7 @@
                       IsVisible="False">
 
             <StackPanel Margin="20"
-                        Spacing="12"
-                        MaxWidth="800"
-                        HorizontalAlignment="Left">
+                        Spacing="12" HorizontalAlignment="Stretch">
 
                 <TextBlock Text="Oluşturduğum Sınavlar"
                            Foreground="#4ec9b0"
@@ -534,6 +607,7 @@
                                         </Border>
                                     </Grid>
 
+                                    <TextBlock Text="{Binding DurationMinutes, StringFormat='Süre: {0} dakika'}" Foreground="#9cdcfe" FontSize="12"/>
                                     <TextBlock Text="{Binding CreatedAt, StringFormat='Oluşturulma: {0:dd.MM.yyyy HH:mm}'}"
                                                Foreground="#9d9d9d"
                                                FontSize="12"/>
@@ -562,6 +636,11 @@
                             Background="#007acc"
                             Foreground="White"
                             Padding="14,8"/>
+                    <Button Content="Seçili Sınavı Sil"
+                            Click="OnDeleteExamClicked"
+                            Background="#a4262c"
+                            Foreground="White"
+                            Padding="14,8"/>
 
                     <Button Content="Listeyi Yenile"
                             Click="OnRefreshClicked"
@@ -574,7 +653,7 @@
 
         <!-- EKRAN 5: SINAV SONUÇLARI -->
         <ScrollViewer x:Name="ResultsPanel" Grid.Row="2" IsVisible="False">
-            <StackPanel Margin="20" Spacing="12" MaxWidth="800" HorizontalAlignment="Left">
+            <StackPanel Margin="20" Spacing="12" HorizontalAlignment="Stretch">
                 <TextBlock Text="Öğrenci Sınav Sonuçları" Foreground="#4ec9b0" FontSize="22" FontWeight="Bold"/>
 
                 <ListBox x:Name="ResultsListBox" Height="380" Background="#252526" Foreground="White">
@@ -586,6 +665,7 @@
                                         <TextBlock Text="{Binding StudentName}" Foreground="White" FontWeight="Bold" FontSize="16"/>
                                         <TextBlock Text="{Binding ExamTitle, StringFormat='Sınav: {0}'}" Foreground="#9cdcfe" FontSize="13"/>
                                         <TextBlock Text="{Binding SubmittedAt, StringFormat='Tarih: {0:dd.MM.yyyy HH:mm}'}" Foreground="#9d9d9d" FontSize="12"/>
+                                        <TextBlock Foreground="#9cdcfe" FontSize="12"><Run Text="Sınav süresi: "/><Run Text="{Binding DurationSpentText}"/></TextBlock>
 
                                         <!-- ÖĞRENCİNİN VERDİĞİ CEVAPLAR DETAY KUTUSU -->
                                         <Border Background="#1e1e1e"
@@ -602,7 +682,7 @@
                                                            Foreground="#dcdcaa"
                                                            FontSize="12"
                                                            TextWrapping="Wrap"
-                                                           MaxWidth="550"/>
+                                                           />
                                             </StackPanel>
                                         </Border>
                                     </StackPanel>
@@ -621,10 +701,124 @@
             </StackPanel>
         </ScrollViewer>
 
+        <!-- RAPORLAMA VE ANALİZ -->
+        <ScrollViewer x:Name="ReportsPanel" Grid.Row="2" IsVisible="False">
+            <StackPanel Margin="22" Spacing="14" HorizontalAlignment="Stretch">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="Raporlama ve Analiz" Foreground="White" FontSize="26" FontWeight="Bold"/>
+                        <TextBlock Text="Sınav performanslarını ve öğrenci sonuçlarını inceleyin." Foreground="#a0a0a0" FontSize="13"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="↻ Yenile" Click="OnRefreshReportsClicked" Background="#333333" Foreground="White" Padding="14,8" VerticalAlignment="Center"/>
+                </Grid>
+
+                <Border Background="#252526" BorderBrush="#3b3b3b" BorderThickness="1" CornerRadius="10" Padding="16">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="GENEL DURUM" Foreground="#9cdcfe" FontSize="11" FontWeight="Bold"/>
+                        <TextBlock x:Name="TxtReportSummary" Text="Rapor verileri yükleniyor..." Foreground="White" FontSize="17" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Sınavlar" Foreground="White" FontSize="19" FontWeight="Bold"/>
+                    <TextBlock Text="Detaylarını görmek istediğiniz sınavı seçin." Foreground="#a0a0a0" FontSize="12"/>
+                    <ListBox x:Name="ExamReportsListBox" MinHeight="130" MaxHeight="300" Background="#252526" Foreground="White"
+                             SelectionChanged="OnExamReportSelected">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="models:ReportSummary">
+                                <Border Background="#2d2d30" BorderBrush="#424242" BorderThickness="1" CornerRadius="8" Padding="14" Margin="4">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <StackPanel Spacing="5">
+                                            <TextBlock Text="{Binding ExamTitle}" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                                            <TextBlock Foreground="#bdbdbd" FontSize="12"><Run Text="Katılımcı: "/><Run Text="{Binding StudentCount}"/></TextBlock>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <TextBlock Foreground="#4ec9b0" FontSize="15" FontWeight="Bold" HorizontalAlignment="Right"><Run Text="Ortalama "/><Run Text="{Binding AverageScoreText}"/></TextBlock>
+                                            <TextBlock Foreground="#a0a0a0" FontSize="11" HorizontalAlignment="Right"><Run Text="{Binding SubmissionCount}"/><Run Text=" teslim"/></TextBlock>
+                                            <TextBlock Foreground="#858585" FontSize="10" HorizontalAlignment="Right"><Run Text="Oluşturma: "/><Run Text="{Binding CreatedAt}"/></TextBlock>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+
+                <Border x:Name="ReportExamDetailsPanel" IsVisible="False" Background="#252526" BorderBrush="#3b3b3b" BorderThickness="1" CornerRadius="10" Padding="16">
+                    <StackPanel Spacing="13">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="4">
+                                <TextBlock x:Name="TxtSelectedExamTitle" Text="Sınav Detayları" Foreground="White" FontSize="21" FontWeight="Bold"/>
+                                <TextBlock x:Name="TxtSelectedExamSubtitle" Foreground="#a0a0a0" FontSize="12"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="← Sınav listesine dön" Click="OnBackToExamReportsClicked" Background="#3a3a3a" Foreground="White" Padding="12,7" VerticalAlignment="Center"/>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="Sonuçları Yayınla" Click="OnPublishReportResultsClicked" Background="#217346" Foreground="White" Padding="12,7"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="BtnReportOverview" Content="Genel Bakış" Click="OnReportOverviewTabClicked" Background="#007acc" Foreground="White" Padding="14,8"/>
+                            <Button x:Name="BtnReportStudents" Content="Öğrenci Sonuçları" Click="OnReportStudentsTabClicked" Background="#333333" Foreground="White" Padding="14,8"/>
+                            <Button x:Name="BtnReportQuestions" Content="Soru Analizi" Click="OnReportQuestionsTabClicked" Background="#333333" Foreground="White" Padding="14,8"/>
+                        </StackPanel>
+
+                        <StackPanel x:Name="ReportOverviewTab" Spacing="12">
+                            <Grid ColumnDefinitions="*,*,*,*">
+                                <Border Grid.Column="0" Background="#303033" CornerRadius="8" Padding="12" Margin="2">
+                                    <StackPanel Spacing="4"><TextBlock Text="KATILIMCI" Foreground="#a0a0a0" FontSize="10"/><TextBlock x:Name="TxtExamParticipantCount" Text="0" Foreground="White" FontSize="24" FontWeight="Bold"/></StackPanel>
+                                </Border>
+                                <Border Grid.Column="1" Background="#303033" CornerRadius="8" Padding="12" Margin="2">
+                                    <StackPanel Spacing="4"><TextBlock Text="SINIF ORT." Foreground="#a0a0a0" FontSize="10"/><TextBlock x:Name="TxtExamAverage" Text="0" Foreground="#4ec9b0" FontSize="24" FontWeight="Bold"/></StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Background="#303033" CornerRadius="8" Padding="12" Margin="2">
+                                    <StackPanel Spacing="4"><TextBlock Text="EN YÜKSEK" Foreground="#a0a0a0" FontSize="10"/><TextBlock x:Name="TxtExamHighest" Text="0" Foreground="#9cdcfe" FontSize="24" FontWeight="Bold"/></StackPanel>
+                                </Border>
+                                <Border Grid.Column="3" Background="#303033" CornerRadius="8" Padding="12" Margin="2">
+                                    <StackPanel Spacing="4"><TextBlock Text="EN DÜŞÜK" Foreground="#a0a0a0" FontSize="10"/><TextBlock x:Name="TxtExamLowest" Text="0" Foreground="#ce9178" FontSize="24" FontWeight="Bold"/></StackPanel>
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="Puan Dağılımı" Foreground="White" FontSize="17" FontWeight="Bold"/>
+                            <ListBox x:Name="ReportDistributionListBox" Background="#2d2d30" Foreground="#dcdcdc" MinHeight="145" MaxHeight="200"/>
+                        </StackPanel>
+
+                        <StackPanel x:Name="ReportStudentsTab" IsVisible="False" Spacing="10">
+                            <TextBlock Text="Katılımcı sonuçları" Foreground="White" FontSize="17" FontWeight="Bold"/>
+                            <TextBlock Text="Bir öğrenciyi seçerek sınav puanını ve geçmiş performansını görüntüleyin." Foreground="#a0a0a0" FontSize="12"/>
+                            <ListBox x:Name="ReportStudentsListBox" Background="#2d2d30" Foreground="White" MinHeight="170" MaxHeight="280" SelectionChanged="OnReportStudentSelected"/>
+                            <Border Background="#303033" CornerRadius="8" Padding="13">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="ÖĞRENCİ DETAYI" Foreground="#9cdcfe" FontSize="11" FontWeight="Bold"/>
+                                    <TextBlock x:Name="TxtSelectedStudentDetails" Text="Öğrenci listesinden bir kayıt seçin." Foreground="White" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel x:Name="ReportQuestionsTab" IsVisible="False" Spacing="10">
+                            <TextBlock Text="Soru bazlı başarı" Foreground="White" FontSize="17" FontWeight="Bold"/>
+                            <TextBlock Text="Her sorunun doğru yanıtlanma oranı, kaydedilmiş öğrenci yanıtlarından hesaplanır." Foreground="#a0a0a0" FontSize="12" TextWrapping="Wrap"/>
+                            <ListBox x:Name="ReportQuestionListBox" Background="#2d2d30" Foreground="White" MinHeight="180" MaxHeight="360"/>
+                            <TextBlock Text="C kodu derleme ve karmaşıklık analizleri" Foreground="#9cdcfe" FontSize="15" FontWeight="Bold" Margin="0,10,0,0"/>
+                            <ListBox x:Name="ReportCodeListBox" Background="#252526" Foreground="White" MinHeight="120" MaxHeight="300"/>
+                            <TextBlock Text="Karmaşıklık değerleri, test senaryolarındaki ölçümlerden elde edilen yaklaşık deneysel tahminlerdir." Foreground="#a0a0a0" FontSize="11" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Button Content="Excel (.xlsx) Dışa Aktar" Click="OnExportExcelClicked" Background="#217346" Foreground="White" Padding="14,8"/>
+                    <Button Content="PDF Raporu Oluştur" Click="OnExportPdfClicked" Background="#9b59b6" Foreground="White" Padding="14,8"/>
+                    <Button Content="← Geri Dön" Click="OnBackClicked" Background="#555555" Foreground="White" Padding="14,8"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtReportStatus" Foreground="#4ec9b0" TextWrapping="Wrap" FontSize="12"/>
+                <TextBlock Text="Not: Raporlar veritabanında kayıtlı sınav teslimleri ve yanıtlar üzerinden hesaplanır. Kaydı bulunmayan ölçümler gösterilmez." Foreground="#888888" FontSize="11" TextWrapping="Wrap"/>
+            </StackPanel>
+        </ScrollViewer>
+
         <!-- EKRAN 6: SINAV LOGLARI (PDF Şartname İsteri) -->
 
         <ScrollViewer x:Name="LogsPanel" Grid.Row="2" IsVisible="False">
-            <StackPanel Margin="20" Spacing="12" MaxWidth="800" HorizontalAlignment="Left">
+            <StackPanel Margin="20" Spacing="12" HorizontalAlignment="Stretch">
                 <TextBlock Text="Sınav Teslim ve Sistem Logları" Foreground="#4ec9b0" FontSize="22" FontWeight="Bold"/>
                 <TextBlock Text="Dosya tabanlı sınav kütük kayıtları (sinav_loglari.txt):" Foreground="#9d9d9d" FontSize="13"/>
 
@@ -676,7 +870,7 @@
 
                 <StackPanel Spacing="14">
 
-                    <TextBlock Text="Soruyu Sil"
+                    <TextBlock x:Name="TxtConfirmTitle" Text="Soruyu Sil"
                                Foreground="#ff6b6b"
                                FontSize="18"
                                FontWeight="Bold"/>
@@ -715,7 +909,7 @@
         </Border>
         <!-- EKRAN 7: AKTİF ÖĞRENCİLER (CANLI AĞ İZLEME) -->
         <ScrollViewer x:Name="ActiveStudentsPanel" Grid.Row="2" IsVisible="False">
-            <StackPanel Margin="20" Spacing="12" MaxWidth="800" HorizontalAlignment="Left">
+            <StackPanel Margin="20" Spacing="12" HorizontalAlignment="Stretch">
                 <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                     <TextBlock Text="Labdaki Aktif Öğrenciler (Canlı)" Foreground="#4ec9b0" FontSize="22" FontWeight="Bold"/>
                     <Border Background="#174b43" CornerRadius="12" Padding="10,4" VerticalAlignment="Center">

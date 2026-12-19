@@ -19,6 +19,7 @@ namespace App.Views
             Exam,
             Exams,
             Results,
+            Reports,
             Logs,
             ActiveStudents
         }
@@ -26,9 +27,11 @@ namespace App.Views
         private readonly QuestionService _questionService;
         private readonly ExamService _examService;
         private readonly LogService _logService;
+        private readonly ReportingService _reportingService;
 
         private Screen _current = Screen.Welcome;
         private int? _pendingDeleteId = null;
+        private int? _pendingDeleteExamId = null;
         private int? _editingExamId = null;
 
         private static readonly IBrush ActiveBrush = Brush.Parse("#007acc");
@@ -49,8 +52,10 @@ namespace App.Views
             _questionService = new QuestionService();
             _examService = new ExamService();
             _logService = new LogService();
+            _reportingService = new ReportingService();
+            _reportingService.EnsureAnalysisTables();
 
-            // --- AĞ SUNUCUSUNU BAŞLAT (2. İSTER İÇİN) ---
+            // Sunucu uygulama açılışında başlatılır; burada tekrar çağrılması güvenlidir.
             NetworkService.StartServer(5000);
             string localIp = NetworkService.GetLocalIPAddress();
             TxtServerIp.Text = $"Sunucu Aktif (LAN IP: {localIp}:5000)";
@@ -62,6 +67,7 @@ namespace App.Views
             _current = screen;
 
             ResultsPanel.IsVisible = screen == Screen.Results;
+            ReportsPanel.IsVisible = screen == Screen.Reports;
             LogsPanel.IsVisible = screen == Screen.Logs;
             WelcomePanel.IsVisible = screen == Screen.Welcome;
             DashboardPanel.IsVisible = screen == Screen.List;
@@ -73,6 +79,8 @@ namespace App.Views
             
             MenuResultsButton.Background =
                 screen == Screen.Results ? ActiveBrush : PassiveBrush;
+            MenuReportsButton.Background =
+                screen == Screen.Reports ? ActiveBrush : PassiveBrush;
 
             MenuLogsButton.Background =
                 screen == Screen.Logs ? ActiveBrush : PassiveBrush;
@@ -92,6 +100,10 @@ namespace App.Views
             if (screen == Screen.Results)
             {
                 LoadExamResults();
+            }
+            else if (screen == Screen.Reports)
+            {
+                LoadReports();
             }
             else if (screen == Screen.Logs)
             {
@@ -121,6 +133,132 @@ namespace App.Views
         private void OnMenuResultsClicked(object? sender, RoutedEventArgs e)
         {
             ShowScreen(_current == Screen.Results ? Screen.Welcome : Screen.Results);
+        }
+
+        private void OnMenuReportsClicked(object? sender, RoutedEventArgs e)
+        {
+            ShowScreen(_current == Screen.Reports ? Screen.Welcome : Screen.Reports);
+        }
+
+        private int? _selectedReportExamId;
+
+        private void OnRefreshReportsClicked(object? sender, RoutedEventArgs e) => LoadReports();
+
+        private void LoadReports()
+        {
+            try
+            {
+                var summary = _reportingService.GetOverallSummary();
+                TxtReportSummary.Text = $"{summary.StudentCount} farklı öğrenci  •  {summary.SubmissionCount} sınav teslimi  •  Genel ortalama: {summary.AverageScore:F1}  •  Başarı oranı: %{summary.PassRate:F0}";
+                ExamReportsListBox.ItemsSource = _reportingService.GetExamSummaries();
+                ExamReportsListBox.SelectedItem = null;
+                ReportExamDetailsPanel.IsVisible = false;
+                TxtReportStatus.Text = summary.SubmissionCount == 0
+                    ? "Henüz raporlanabilecek bir sınav teslimi bulunmuyor."
+                    : "Raporlar kayıtlı sınav sonuçlarından güncellendi.";
+            }
+            catch (Exception ex)
+            {
+                TxtReportStatus.Text = "Rapor oluşturulamadı: " + ex.Message;
+            }
+        }
+
+        private void OnExamReportSelected(object? sender, SelectionChangedEventArgs e)
+        {
+            if (ExamReportsListBox.SelectedItem is not ReportSummary selected) return;
+            _selectedReportExamId = selected.ExamId;
+            TxtSelectedExamTitle.Text = selected.ExamTitle;
+            TxtSelectedExamSubtitle.Text = $"Teslim: {selected.SubmissionCount}  •  Katılımcı: {selected.StudentCount}  •  Başarı: %{selected.PassRate:F0}";
+            TxtExamParticipantCount.Text = selected.StudentCount.ToString();
+            TxtExamAverage.Text = selected.AverageScore.ToString("F1");
+            TxtExamHighest.Text = selected.HighestScore.ToString("F1");
+            TxtExamLowest.Text = selected.LowestScore.ToString("F1");
+            ReportDistributionListBox.ItemsSource = _reportingService.GetScoreDistribution(selected.ExamId);
+            ReportStudentsListBox.ItemsSource = _reportingService.GetResultsForExam(selected.ExamId)
+                .Select(x => $"{x.StudentName}  |  {x.Score:F1} puan  |  {x.CorrectCount}/{x.TotalQuestions} doğru  |  Süre: {x.DurationSpentText}  |  {x.SubmittedAt:dd.MM.yyyy HH:mm}").ToList();
+            ReportQuestionListBox.ItemsSource = _reportingService.GetQuestionPerformance(selected.ExamId);
+            ReportCodeListBox.ItemsSource = _reportingService.GetCodeAnalysisPerformance(selected.ExamId);
+            TxtSelectedStudentDetails.Text = "Öğrenci listesinden bir kayıt seçerek ayrıntıları görüntüleyin.";
+            ReportExamDetailsPanel.IsVisible = true;
+            ShowReportTab("Overview");
+        }
+
+        private void OnReportStudentSelected(object? sender, SelectionChangedEventArgs e)
+        {
+            if (ReportStudentsListBox.SelectedIndex < 0 || !_selectedReportExamId.HasValue) return;
+            var rows = _reportingService.GetResultsForExam(_selectedReportExamId.Value);
+            int index = ReportStudentsListBox.SelectedIndex;
+            if (index >= rows.Count) return;
+            var student = rows[index];
+            var history = _reportingService.GetStudentHistory(student.StudentName);
+            TxtSelectedStudentDetails.Text = $"{student.StudentName}\nBu sınav: {student.Score:F1} puan  •  Doğru: {student.CorrectCount}/{student.TotalQuestions}\nSınavda geçirdiği süre: {student.DurationSpentText}\nToplam sınav geçmişi: {history.Count} sınav  •  Geçmiş puan ortalaması: {(history.Count == 0 ? 0 : history.Average(x => x.Score)):F1}\nSon katılım: {student.SubmittedAt:dd.MM.yyyy HH:mm}";
+        }
+
+        private void OnReportOverviewTabClicked(object? sender, RoutedEventArgs e) => ShowReportTab("Overview");
+        private void OnReportStudentsTabClicked(object? sender, RoutedEventArgs e) => ShowReportTab("Students");
+        private void OnReportQuestionsTabClicked(object? sender, RoutedEventArgs e) => ShowReportTab("Questions");
+
+        private void ShowReportTab(string tab)
+        {
+            ReportOverviewTab.IsVisible = tab == "Overview";
+            ReportStudentsTab.IsVisible = tab == "Students";
+            ReportQuestionsTab.IsVisible = tab == "Questions";
+            BtnReportOverview.Background = Brush.Parse(tab == "Overview" ? "#007acc" : "#333333");
+            BtnReportStudents.Background = Brush.Parse(tab == "Students" ? "#007acc" : "#333333");
+            BtnReportQuestions.Background = Brush.Parse(tab == "Questions" ? "#007acc" : "#333333");
+        }
+
+        private void OnPublishReportResultsClicked(object? sender, RoutedEventArgs e)
+        {
+            if (!_selectedReportExamId.HasValue) return;
+            try
+            {
+                _examService.PublishExamResults(_selectedReportExamId.Value);
+                TxtReportStatus.Text = "Seçili sınavın sonuçları yayınlandı. Öğrenciler geçmiş sınavlar sekmesini yenileyerek sonuçlarını görebilir.";
+            }
+            catch (Exception ex) { TxtReportStatus.Text = "Sonuçlar yayınlanamadı: " + ex.Message; }
+        }
+
+        private void OnBackToExamReportsClicked(object? sender, RoutedEventArgs e)
+        {
+            ReportExamDetailsPanel.IsVisible = false;
+            ExamReportsListBox.SelectedItem = null;
+            _selectedReportExamId = null;
+        }
+
+        private void OnExportExcelClicked(object? sender, RoutedEventArgs e)
+        {
+            if (!_selectedReportExamId.HasValue)
+            {
+                TxtReportStatus.Text = "Önce raporunu dışa aktarmak istediğin sınavı seç.";
+                return;
+            }
+            try { var path = _reportingService.ExportResultsExcel(_selectedReportExamId.Value); TxtReportStatus.Text = "Seçili sınavın Excel raporu oluşturuldu: " + path; }
+            catch (Exception ex) { TxtReportStatus.Text = "Excel dışa aktarma hatası: " + ex.Message; }
+        }
+
+        private void OnExportPdfClicked(object? sender, RoutedEventArgs e)
+        {
+            if (!_selectedReportExamId.HasValue)
+            {
+                TxtReportStatus.Text = "Önce raporunu dışa aktarmak istediğin sınavı seç.";
+                return;
+            }
+            try { var path = _reportingService.ExportResultsPdf(_selectedReportExamId.Value); TxtReportStatus.Text = "Seçili sınavın PDF raporu oluşturuldu: " + path; }
+            catch (Exception ex) { TxtReportStatus.Text = "PDF dışa aktarma hatası: " + ex.Message; }
+        }
+
+        private void OnExportReportsClicked(object? sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string path = _reportingService.ExportResultsCsv();
+                TxtReportStatus.Text = "Rapor Excel uyumlu CSV olarak kaydedildi: " + path;
+            }
+            catch (Exception ex)
+            {
+                TxtReportStatus.Text = "Dışa aktarma başarısız: " + ex.Message;
+            }
         }
 
         private void OnMenuLogsClicked(object? sender, RoutedEventArgs e)
@@ -171,7 +309,7 @@ namespace App.Views
         private void OnBackClicked(object? sender, RoutedEventArgs e)
         {
             _editingExamId = null;
-            ExamQuestionListBox.SelectedItems?.Clear();
+            ClearExamQuestionSelections();
 
             ClearForm();
             TxtExamTitle.Text = string.Empty;
@@ -182,8 +320,38 @@ namespace App.Views
 
         private void LoadExamQuestions()
         {
-            ExamQuestionListBox.ItemsSource =
-                _questionService.GetAllQuestions();
+            ExamQuestionListBox.ItemsSource = _questionService.GetAllQuestions();
+            UpdateSelectedQuestionSummary();
+        }
+
+        private void OnExamQuestionSelectionChanged(object? sender, RoutedEventArgs e)
+        {
+            if (sender is CheckBox checkBox && checkBox.DataContext is Question question)
+                question.IsSelected = checkBox.IsChecked == true;
+
+            UpdateSelectedQuestionSummary();
+        }
+
+        private void UpdateSelectedQuestionSummary()
+        {
+            var questions = ExamQuestionListBox.Items?
+                .OfType<Question>()
+                .ToList() ?? new List<Question>();
+            var selected = questions.Where(q => q.IsSelected).ToList();
+            double total = selected.Sum(q => q.Points);
+
+            TxtSelectedQuestionCount.Text = $"Seçilen soru: {selected.Count}";
+            TxtSelectedPoints.Text = $"Toplam puan: {total:0.##} / 100";
+            bool exceedsLimit = total > 100.000001;
+            TxtSelectedPoints.Foreground = Brush.Parse(exceedsLimit ? "#ff6b6b" : "#4ec9b0");
+            TxtPointsWarning.IsVisible = exceedsLimit;
+        }
+
+        private void ClearExamQuestionSelections()
+        {
+            foreach (var question in ExamQuestionListBox.Items?.OfType<Question>() ?? Enumerable.Empty<Question>())
+                question.IsSelected = false;
+            UpdateSelectedQuestionSummary();
         }
 
         private void LoadExamResults()
@@ -206,47 +374,56 @@ namespace App.Views
 
         private void OnQuestionTypeChanged(object? sender, SelectionChangedEventArgs e)
         {
-            try
-            {
-                var optionsPanel = this.FindControl<StackPanel>("OptionsPanel");
-                var lblCorrectAnswer = this.FindControl<TextBlock>("LblCorrectAnswer");
-                var cmbType = sender as ComboBox;
+            var optionsPanel = this.FindControl<StackPanel>("OptionsPanel");
+            var codingPanel = this.FindControl<StackPanel>("CodingPanel");
+            var lblCorrectAnswer = this.FindControl<TextBlock>("LblCorrectAnswer");
+            var txtCorrectAnswer = this.FindControl<TextBox>("TxtCorrectAnswer");
+            var cmbType = sender as ComboBox;
+            if (optionsPanel == null || codingPanel == null || lblCorrectAnswer == null || txtCorrectAnswer == null || cmbType == null)
+                return;
 
-                if (optionsPanel == null || lblCorrectAnswer == null || cmbType == null) return;
+            bool isClassic = cmbType.SelectedIndex == 1;
+            bool isCoding = cmbType.SelectedIndex == 2;
+            optionsPanel.IsVisible = cmbType.SelectedIndex == 0;
+            codingPanel.IsVisible = isCoding;
+            lblCorrectAnswer.IsVisible = !isCoding;
+            txtCorrectAnswer.IsVisible = !isCoding;
 
-                if (cmbType.SelectedIndex == 1) // Klasik Soru
-                {
-                    optionsPanel.IsVisible = false;
-                    lblCorrectAnswer.Text = "Beklenen Doğru Cevap (Anahtar Kelime):";
-                }
-                else // Çoktan Seçmeli
-                {
-                    optionsPanel.IsVisible = true;
-                    lblCorrectAnswer.Text = "Doğru Cevap (A, B, C, D):";
-                }
-            }
-            catch
-            {
-                // UI geçişlerinde hata fırlatmasını önle
-            }
+            if (isClassic)
+                lblCorrectAnswer.Text = "Beklenen Doğru Cevap (Anahtar Kelime):";
+            else
+                lblCorrectAnswer.Text = "Doğru Cevap (A, B, C, D):";
+        }
+
+        private static string[] SplitTestCaseBlocks(string text)
+        {
+            return System.Text.RegularExpressions.Regex.Split(text.Trim(), @"\n\s*\n+")
+                .Select(block => block.Trim())
+                .Where(block => !string.IsNullOrWhiteSpace(block))
+                .ToArray();
         }
 
         private void OnAddQuestionClicked(object? sender, RoutedEventArgs e)
         {
             var cmbType = this.FindControl<ComboBox>("CmbQuestionType");
-            string qType = cmbType?.SelectedIndex == 1 ? "Classic" : "MultipleChoice";
+            int selectedType = cmbType?.SelectedIndex ?? 0;
+            string qType = selectedType == 1 ? "Classic" : selectedType == 2 ? "Coding" : "MultipleChoice";
 
             var newQuestion = new Question
             {
-                QuestionText = TxtQuestionText.Text ?? string.Empty,
-                Category = TxtCategory.Text ?? string.Empty,
+                QuestionText = TxtQuestionText.Text?.Trim() ?? string.Empty,
+                Category = TxtCategory.Text?.Trim() ?? string.Empty,
                 QuestionType = qType,
-                OptionA = qType == "Classic" ? string.Empty : (TxtOptA.Text ?? string.Empty),
-                OptionB = qType == "Classic" ? string.Empty : (TxtOptB.Text ?? string.Empty),
-                OptionC = qType == "Classic" ? string.Empty : (TxtOptC.Text ?? string.Empty),
-                OptionD = qType == "Classic" ? string.Empty : (TxtOptD.Text ?? string.Empty),
-                CorrectAnswer = TxtCorrectAnswer.Text?.Trim() ?? string.Empty
+                OptionA = qType == "MultipleChoice" ? (TxtOptA.Text ?? string.Empty) : string.Empty,
+                OptionB = qType == "MultipleChoice" ? (TxtOptB.Text ?? string.Empty) : string.Empty,
+                OptionC = qType == "MultipleChoice" ? (TxtOptC.Text ?? string.Empty) : string.Empty,
+                OptionD = qType == "MultipleChoice" ? (TxtOptD.Text ?? string.Empty) : string.Empty,
+                CorrectAnswer = qType == "Coding" ? string.Empty : (TxtCorrectAnswer.Text?.Trim() ?? string.Empty)
             };
+
+            if (!double.TryParse(TxtQuestionPoints.Text?.Trim()?.Replace(',', '.'), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out double points) || points <= 0 || points > 100)
+            { TxtStatus.Text = "Soru puanı 0'dan büyük ve en fazla 100 olmalıdır."; return; }
+            newQuestion.Points = points;
 
             if (string.IsNullOrWhiteSpace(newQuestion.QuestionText))
             {
@@ -254,28 +431,121 @@ namespace App.Views
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(newQuestion.CorrectAnswer))
+            try
             {
-                TxtStatus.Text = "Doğru cevap alanı boş olamaz.";
-                return;
-            }
-
-            if (qType == "MultipleChoice")
-            {
-                if (string.IsNullOrWhiteSpace(newQuestion.OptionA) ||
-                    string.IsNullOrWhiteSpace(newQuestion.OptionB) ||
-                    string.IsNullOrWhiteSpace(newQuestion.OptionC) ||
-                    string.IsNullOrWhiteSpace(newQuestion.OptionD))
+                if (qType == "Coding")
                 {
-                    TxtStatus.Text = "Çoktan seçmeli sorular için tüm şıklar doldurulmalıdır.";
-                    return;
+                    string rawInputs = (this.FindControl<TextBox>("TxtTestInputs")?.Text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+                    string rawOutputs = (this.FindControl<TextBox>("TxtExpectedOutputs")?.Text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+
+                    if (string.IsNullOrWhiteSpace(rawInputs))
+                    {
+                        TxtStatus.Text = "En az bir test girdisi tanımlamalısınız.";
+                        return;
+                    }
+
+                    // Boş satırlarla ayrılan bloklar çok satırlı testleri destekler.
+                    // Eski kullanımda her satır ayrı test girdisiyse geriye dönük uyumluluk korunur.
+                    string[] inputs = SplitTestCaseBlocks(rawInputs);
+                    string[] outputs = SplitTestCaseBlocks(rawOutputs);
+                    if (!rawInputs.Contains("\n\n") && !rawOutputs.Contains("\n\n"))
+                    {
+                        string[] legacyInputs = rawInputs.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
+                        string[] legacyOutputs = rawOutputs.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
+                        if (legacyInputs.Length > 1 && legacyInputs.Length == legacyOutputs.Length)
+                        {
+                            inputs = legacyInputs;
+                            outputs = legacyOutputs;
+                        }
+                    }
+
+                    if (outputs.Length == 0 || outputs.Any(string.IsNullOrWhiteSpace))
+                    {
+                        TxtStatus.Text = "Her test girdisi için beklenen çıktı yazmalısınız. Birden fazla testi boş satırla ayırın.";
+                        return;
+                    }
+                    if (inputs.Length != outputs.Length)
+                    {
+                        TxtStatus.Text = "Test girdi blokları ile beklenen çıktı bloklarının sayısı eşit olmalıdır. Her test birden fazla satır içerebilir; testleri boş satırla ayırın.";
+                        return;
+                    }
+
+                    if (!int.TryParse(this.FindControl<TextBox>("TxtCodeTimeLimit")?.Text, out int timeLimit) || timeLimit < 1 || timeLimit > 60)
+                    {
+                        TxtStatus.Text = "Zaman sınırı 1-60 saniye arasında olmalıdır.";
+                        return;
+                    }
+                    if (!int.TryParse(this.FindControl<TextBox>("TxtCodeMemoryLimit")?.Text, out int memoryLimit) || memoryLimit < 16 || memoryLimit > 1024)
+                    {
+                        TxtStatus.Text = "Bellek sınırı 16-1024 MB arasında olmalıdır.";
+                        return;
+                    }
+
+                    if (!double.TryParse(this.FindControl<TextBox>("TxtCodeTestWeight")?.Text, out double testWeight) || testWeight < 0 || testWeight > 100 ||
+                        !double.TryParse(this.FindControl<TextBox>("TxtCodeComplexityWeight")?.Text, out double complexityWeight) || complexityWeight < 0 || complexityWeight > 100 ||
+                        Math.Abs(testWeight + complexityWeight - 100) > 0.001)
+                    {
+                        TxtStatus.Text = "Test ve karmaşıklık puan ağırlıkları 0-100 arasında olmalı ve toplamları 100 olmalıdır.";
+                        return;
+                    }
+
+                    var timeCombo = this.FindControl<ComboBox>("CmbExpectedTime");
+                    var spaceCombo = this.FindControl<ComboBox>("CmbExpectedSpace");
+                    string expectedTime = (timeCombo?.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "O(n)";
+                    string expectedSpace = (spaceCombo?.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "O(1)";
+
+                    var settings = new CodingQuestionSettings
+                    {
+                        ExpectedTimeComplexity = expectedTime,
+                        ExpectedSpaceComplexity = expectedSpace,
+                        TimeLimitSeconds = timeLimit,
+                        MemoryLimitMb = memoryLimit,
+                        TestCaseWeight = testWeight,
+                        ComplexityWeight = complexityWeight
+                    };
+                    var testCases = inputs.Select((input, index) => new CodingTestCase
+                    {
+                        Input = input,
+                        ExpectedOutput = outputs[index],
+                        IsHidden = true
+                    }).ToList();
+
+                    int savedId = _questionService.AddCodingQuestion(newQuestion, settings, testCases);
+                    TxtStatus.Foreground = Brush.Parse("#4ec9b0");
+                    TxtStatus.Text = $"C programlama sorusu ve {testCases.Count} test senaryosu kaydedildi. (Soru No: {savedId})";
                 }
+                else
+                {
+                    if (string.IsNullOrWhiteSpace(newQuestion.CorrectAnswer))
+                    {
+                        TxtStatus.Text = "Doğru cevap alanı boş olamaz.";
+                        return;
+                    }
+                    if (qType == "MultipleChoice" &&
+                        (string.IsNullOrWhiteSpace(newQuestion.OptionA) || string.IsNullOrWhiteSpace(newQuestion.OptionB) ||
+                         string.IsNullOrWhiteSpace(newQuestion.OptionC) || string.IsNullOrWhiteSpace(newQuestion.OptionD)))
+                    {
+                        TxtStatus.Text = "Çoktan seçmeli sorular için tüm şıklar doldurulmalıdır.";
+                        return;
+                    }
+
+                    _questionService.AddQuestion(newQuestion);
+                    TxtStatus.Foreground = Brush.Parse("#4ec9b0");
+                    TxtStatus.Text = "Soru başarıyla kaydedildi.";
+                }
+
+                ClearForm();
+                ShowScreen(Screen.List);
+                TxtListStatus.Foreground = Brush.Parse("#4ec9b0");
+                TxtListStatus.Text = qType == "Coding"
+                    ? "C programlama sorusu test senaryolarıyla birlikte kaydedildi."
+                    : "Soru başarıyla kaydedildi.";
             }
-
-            _questionService.AddQuestion(newQuestion);
-
-            ClearForm();
-            ShowScreen(Screen.List);
+            catch (Exception ex)
+            {
+                TxtStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtStatus.Text = "Soru kaydedilemedi: " + ex.Message;
+            }
         }
 
         private void OnDeleteQuestionClicked(object? sender, RoutedEventArgs e)
@@ -297,6 +567,22 @@ namespace App.Views
 
         private void OnConfirmDeleteClicked(object? sender, RoutedEventArgs e)
         {
+            if (_pendingDeleteExamId is int examId)
+            {
+                try
+                {
+                    bool deleted = _examService.DeleteExam(examId);
+                    TxtExamsStatus.Text = deleted ? "Sınav ve bu sınava bağlı sonuç/yanıt kayıtları silindi." : "Sınav bulunamadı.";
+                    LoadExams();
+                }
+                catch (Exception ex)
+                {
+                    TxtExamsStatus.Text = "Sınav silinemedi: " + ex.Message;
+                }
+                CloseConfirm();
+                return;
+            }
+
             if (_pendingDeleteId is int id)
             {
                 try
@@ -324,7 +610,9 @@ namespace App.Views
         private void CloseConfirm()
         {
             _pendingDeleteId = null;
+            _pendingDeleteExamId = null;
             TxtConfirmQuestion.Text = string.Empty;
+            TxtConfirmTitle.Text = "Soruyu Sil";
             ConfirmOverlay.IsVisible = false;
         }
 
@@ -353,12 +641,21 @@ namespace App.Views
         private void ClearForm()
         {
             TxtQuestionText.Text = string.Empty;
+            TxtQuestionPoints.Text = "10";
             TxtCategory.Text = string.Empty;
             TxtOptA.Text = string.Empty;
             TxtOptB.Text = string.Empty;
             TxtOptC.Text = string.Empty;
             TxtOptD.Text = string.Empty;
             TxtCorrectAnswer.Text = string.Empty;
+            var cmbType = this.FindControl<ComboBox>("CmbQuestionType");
+            if (cmbType != null) cmbType.SelectedIndex = 0;
+            this.FindControl<TextBox>("TxtTestInputs")!.Text = string.Empty;
+            this.FindControl<TextBox>("TxtExpectedOutputs")!.Text = string.Empty;
+            this.FindControl<TextBox>("TxtCodeTimeLimit")!.Text = "5";
+            this.FindControl<TextBox>("TxtCodeMemoryLimit")!.Text = "128";
+            this.FindControl<TextBox>("TxtCodeTestWeight")!.Text = "80";
+            this.FindControl<TextBox>("TxtCodeComplexityWeight")!.Text = "20";
             TxtStatus.Text = string.Empty;
         }
 
@@ -376,6 +673,12 @@ namespace App.Views
         {
             string title = TxtExamTitle.Text?.Trim() ?? string.Empty;
             string description = TxtExamDescription.Text?.Trim() ?? string.Empty;
+            if (!int.TryParse(TxtExamDuration.Text, out int duration) || duration < 1 || duration > 600)
+            {
+                TxtExamStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtExamStatus.Text = "Sınav süresi 1 ile 600 dakika arasında tam sayı olmalıdır.";
+                return;
+            }
 
             if (string.IsNullOrWhiteSpace(title))
             {
@@ -384,10 +687,19 @@ namespace App.Views
                 return;
             }
 
-            var selectedQuestions = ExamQuestionListBox.SelectedItems?
-                .Cast<Question>()
-                .Select(q => q.Id)
-                .ToList() ?? new List<int>();
+            var selectedQuestionItems = ExamQuestionListBox.Items?
+                .OfType<Question>()
+                .Where(q => q.IsSelected)
+                .ToList() ?? new List<Question>();
+            var selectedQuestions = selectedQuestionItems.Select(q => q.Id).ToList();
+            double selectedPointsTotal = selectedQuestionItems.Sum(q => q.Points);
+
+            if (selectedPointsTotal > 100.000001)
+            {
+                TxtExamStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtExamStatus.Text = $"Seçilen soruların toplamı {selectedPointsTotal:0.##} puan. Sınav toplamı 100 puanı aşamaz. Lütfen soru seçimini düzeltin.";
+                return;
+            }
 
             if (publish && selectedQuestions.Count == 0)
             {
@@ -402,6 +714,7 @@ namespace App.Views
                 {
                     int examId = _editingExamId.Value;
 
+                    _examService.UpdateExam(new Exam { Id = examId, Title = title, Description = description, DurationMinutes = duration });
                     _examService.SetExamQuestions(examId, selectedQuestions);
 
                     if (publish)
@@ -416,12 +729,6 @@ namespace App.Views
                 }
                 else
                 {
-                    var durationBox = this.FindControl<TextBox>("TxtExamDuration");
-                    int duration = 15;
-                    if (durationBox != null && int.TryParse(durationBox.Text, out int parsedDuration) && parsedDuration > 0)
-                    {
-                        duration = parsedDuration;
-                    }
                     var exam = new Exam
                     {
                         Title = title,
@@ -442,8 +749,8 @@ namespace App.Views
 
                     TxtExamTitle.Text = string.Empty;
                     TxtExamDescription.Text = string.Empty;
-                    TxtExamDescription.Text = "15";
-                    ExamQuestionListBox.SelectedItems?.Clear();
+                    TxtExamDuration.Text = "15";
+                    ClearExamQuestionSelections();
                 }
 
                 LoadExams();
@@ -463,6 +770,19 @@ namespace App.Views
             }
         }
 
+        private void OnDeleteExamClicked(object? sender, RoutedEventArgs e)
+        {
+            if (ExamsListBox.SelectedItem is not Exam exam)
+            {
+                TxtExamsStatus.Text = "Silmek için önce bir sınav seçin.";
+                return;
+            }
+            _pendingDeleteExamId = exam.Id;
+            TxtConfirmTitle.Text = "Sınavı Sil";
+            TxtConfirmQuestion.Text = $"{exam.Title}\nBu sınavın sonuçları ve analiz kayıtları da silinecek.";
+            ConfirmOverlay.IsVisible = true;
+        }
+
         private void OnEditExamQuestionsClicked(object? sender, RoutedEventArgs e)
         {
             if (ExamsListBox.SelectedItem is not Exam exam)
@@ -475,18 +795,15 @@ namespace App.Views
 
             TxtExamTitle.Text = exam.Title;
             TxtExamDescription.Text = exam.Description;
+            TxtExamDuration.Text = exam.DurationMinutes.ToString();
 
             ShowScreen(Screen.Exam);
 
             var selectedIds = _examService.GetQuestionIdsForExam(exam.Id);
 
-            foreach (var item in ExamQuestionListBox.Items)
-            {
-                if (item is Question question && selectedIds.Contains(question.Id))
-                {
-                    ExamQuestionListBox.SelectedItems?.Add(question);
-                }
-            }
+            foreach (var question in ExamQuestionListBox.Items?.OfType<Question>() ?? Enumerable.Empty<Question>())
+                question.IsSelected = selectedIds.Contains(question.Id);
+            UpdateSelectedQuestionSummary();
 
             TxtExamStatus.Text = "Seçili sınavı düzenliyorsunuz. Soruları işaretleyip kaydedin.";
         }

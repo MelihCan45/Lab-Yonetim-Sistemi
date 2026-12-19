@@ -32,8 +32,7 @@
 
                 <StackPanel Spacing="4">
                     <TextBlock Text="Parola" Foreground="#333333" FontWeight="SemiBold"/>
-                    <TextBox x:Name="PasswordBox"
-                             PasswordChar="●"
+                    <TextBox x:Name="PasswordBox" PasswordChar="*"
                              PlaceholderText="Parolanızı belirleyin"/>
                 </StackPanel>
 

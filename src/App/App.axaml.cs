@@ -4,6 +4,7 @@ using Avalonia.Markup.Xaml;
 using App.ViewModels;
 using App.Views;
 using App.Database;
+using App.Services;
 
 namespace App
 {
@@ -18,6 +19,9 @@ namespace App
         {
             // Veri tabanını ilklendir
             DatabaseHelper.InitializeDatabase();
+
+            // Sunucuyu uygulama açılır açılmaz başlat; öğrenci hesabı da yerel sunucuyu bulabilsin.
+            NetworkService.StartServer(5000);
 
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {

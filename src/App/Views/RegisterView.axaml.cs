@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using App.Database;
+using App.Services;
 using Microsoft.Data.Sqlite;
 
 namespace App.Views
@@ -46,7 +47,7 @@ namespace App.Views
                     VALUES ($username, $password, 'Student', $fullName);";
 
                 command.Parameters.AddWithValue("$username", username);
-                command.Parameters.AddWithValue("$password", password);
+                command.Parameters.AddWithValue("$password", PasswordHasher.Hash(password));
                 command.Parameters.AddWithValue("$fullName", fullName);
 
                 command.ExecuteNonQuery();
