@@ -437,6 +437,20 @@ namespace App.Services
                     if (!IsWithinExamTime(publishedExam, codeAttempt.Value.StartedAt))
                         return JsonSerializer.Serialize(new CodeExecutionResponse { ErrorMessage = "Sınav süreniz doldu; kod artık değerlendirilemez." });
                     var evaluation = _codeExecutionService.ExecuteAndEvaluateAsync(codeRequest).GetAwaiter().GetResult();
+                    // Puan ve karmaşıklık tahmini teslimden önce öğrenciye gösterilmez; sunucuda kaydedilir,
+                    // öğretmen raporlarında görünür. Öğrenciye yalnızca derleme ve test geçti/kaldı bilgisi gider.
+                    evaluation.PointsAwarded = 0;
+                    evaluation.EstimatedTimeComplexity = string.Empty;
+                    evaluation.EstimatedSpaceComplexity = string.Empty;
+                    evaluation.ExpectedTimeComplexity = string.Empty;
+                    evaluation.TimeComplexityMatched = null;
+                    evaluation.SpaceComplexityMatched = null;
+                    evaluation.AnalysisNote = string.Empty;
+                    foreach (var test in evaluation.TestResults)
+                    {
+                        test.ExecutionMilliseconds = 0;
+                        test.MemoryBytes = 0;
+                    }
                     return JsonSerializer.Serialize(evaluation);
                 }
 

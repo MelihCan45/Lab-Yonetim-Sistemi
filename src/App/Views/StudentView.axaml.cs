@@ -546,9 +546,9 @@ namespace App.Views
                     string tests = string.Join(" | ", result.TestResults.Select(t =>
                         $"Test {t.TestNumber}: {(t.Passed ? "GEÇTİ" : "KALDI")}" +
                         (string.IsNullOrWhiteSpace(t.ErrorMessage) ? "" : $" ({t.ErrorMessage})")));
-                    question.CodeStatus = $"Derleme başarılı. Test: {result.TestsPassed}/{result.TotalTests}. Kod puanı: {result.PointsAwarded:F2}/{result.PointsPossible:F2}. " +
-                        $"Tahmini zaman: {result.EstimatedTimeComplexity}; bellek: {result.EstimatedSpaceComplexity}. " + tests +
-                        (string.IsNullOrWhiteSpace(result.AnalysisNote) ? "" : Environment.NewLine + result.AnalysisNote);
+                    // Puan ve karmaşıklık teslimden önce gösterilmez; yalnızca derleme ve test sonuçları.
+                    question.CodeStatus = $"Derleme başarılı. Geçen test: {result.TestsPassed}/{result.TotalTests}" +
+                        Environment.NewLine + tests;
                 }
                 UpdateAnsweredCount();
             }

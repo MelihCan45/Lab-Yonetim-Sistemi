@@ -24,7 +24,7 @@ public sealed class CodeExecutionService
     private const string NotEnoughSamples = "Yeterli ölçüm yok";
     private const string NoMeasurableGrowth = "Ölçülebilir büyüme yok (daha büyük N gerekir)";
     // Sabit süreç başlatma maliyetinin üstünde kalan bu değerlerden küçük farklar gürültü sayılır.
-    private const double MinMeasurableMilliseconds = 2.0;
+    private const double MinMeasurableMilliseconds = 1.0;
     private const double MinMeasurableBytes = 512 * 1024;
     private readonly QuestionService _questionService = new();
 
@@ -94,7 +94,7 @@ public sealed class CodeExecutionService
             // Boş bir programın süresi = her çalıştırmadaki sabit süreç başlatma maliyeti.
             // Karmaşıklık tahmininden önce ölçümlerden çıkarılır; yoksa bu sabit maliyet her şeyi O(1) gösterir.
             var baselineRun = await RunDockerAsync(mountPath, settings.MemoryLimitMb, settings.TimeLimitSeconds,
-                "for i in 1 2 3; do ./runner ./baseline </dev/null >/dev/null; done", string.Empty, settings.TimeLimitSeconds + 10,
+                "./runner ./baseline </dev/null >/dev/null", string.Empty, settings.TimeLimitSeconds + 10,
                 cancellationToken, readOnlyWorkspace: true);
             double baselineMs = ParseAllMetrics(baselineRun.StdErr).Select(m => m.Milliseconds).Where(ms => ms > 0).DefaultIfEmpty(0).Min();
 
@@ -317,7 +317,11 @@ public sealed class CodeExecutionService
 
     internal static string EstimateTimeComplexity(List<(int Size, double Ms)> values, double baselineMs)
     {
-        var samples = PrepareSamples(values.Select(x => (x.Size, x.Ms)).ToList(), baselineMs, MinMeasurableMilliseconds, out string? verdict);
+        // Test çalıştırmalarında boş programda olmayan sabit bir ek süre olabilir (ör. Docker Desktop'ta paylaşılan
+        // klasörden yükleme, girdi borusu). En küçük girdideki süre bu sabiti de içerdiği için taban olarak kullanılır.
+        double smallestSample = values.Count == 0 ? 0 : values.OrderBy(x => x.Size).First().Ms;
+        double effectiveBaseline = Math.Max(baselineMs, smallestSample);
+        var samples = PrepareSamples(values.Select(x => (x.Size, x.Ms)).ToList(), effectiveBaseline, MinMeasurableMilliseconds, out string? verdict);
         if (samples == null) return verdict!;
         double slope = FitSlope(samples);
         if (double.IsNaN(slope)) return NotEnoughSamples;
@@ -364,23 +368,61 @@ public sealed class CodeExecutionService
 
     private static string RemoveMetrics(string error) => Regex.Replace(error ?? string.Empty, @"__LAB_METRICS__[0-9.]+,[0-9]+", string.Empty).Trim();
 
+    // Ölçüm yardımcısı: öğrenci programını çalıştırır, süre ve tepe belleği stderr'e yazar.
+    // Kısa süren programlar 3 kez çalıştırılıp en kısa süre alınır: ilk çalıştırmada programın
+    // paylaşılan klasörden (Windows/macOS Docker Desktop) yüklenmesi ve sistem gürültüsü birkaç ms
+    // ekleyebiliyor; bu sabit ek, küçük ölçümleri bastırıp karmaşıklığı yanlışlıkla O(1) gösteriyordu.
+    // Çıktı ve çıkış kodu yalnızca ilk çalıştırmadan alınır; tekrarların çıktısı atılır.
     private const string RunnerSource = @"#define _DEFAULT_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <signal.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <sys/resource.h>
 #include <time.h>
+static char *input = NULL; static size_t input_len = 0;
+static int run_once(const char *program, int quiet, double *ms, long *rss, int *status) {
+    int fds[2]; if (pipe(fds) < 0) return -1;
+    struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a);
+    pid_t pid = fork(); if (pid < 0) return -1;
+    if (pid == 0) {
+        dup2(fds[0], 0); close(fds[0]); close(fds[1]);
+        if (quiet) { int nul = open(""/dev/null"", O_WRONLY); if (nul >= 0) { dup2(nul, 1); close(nul); } }
+        execl(program, program, (char*)NULL); _exit(127);
+    }
+    close(fds[0]);
+    size_t off = 0;
+    while (off < input_len) { ssize_t w = write(fds[1], input + off, input_len - off); if (w <= 0) break; off += (size_t)w; }
+    close(fds[1]);
+    struct rusage usage;
+    if (wait4(pid, status, 0, &usage) < 0) return -1;
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    *ms = ((b.tv_sec-a.tv_sec)*1000.0) + ((b.tv_nsec-a.tv_nsec)/1000000.0);
+    *rss = usage.ru_maxrss;
+    return 0;
+}
 int main(int argc, char **argv) {
     const char *program = argc > 1 ? argv[1] : ""./main"";
-    struct timespec a, b; clock_gettime(CLOCK_MONOTONIC, &a);
-    pid_t pid = fork(); if (pid < 0) return 120;
-    if (pid == 0) { execl(program, program, (char*)NULL); _exit(127); }
-    int status = 0; struct rusage usage;
-    if (wait4(pid, &status, 0, &usage) < 0) return 121;
-    clock_gettime(CLOCK_MONOTONIC, &b);
-    double ms = ((b.tv_sec-a.tv_sec)*1000.0) + ((b.tv_nsec-a.tv_nsec)/1000000.0);
-    fprintf(stderr, ""__LAB_METRICS__%.4f,%ld\n"", ms, usage.ru_maxrss);
+    signal(SIGPIPE, SIG_IGN);
+    size_t cap = 65536; input = malloc(cap); if (!input) return 123;
+    size_t r;
+    while ((r = fread(input + input_len, 1, cap - input_len, stdin)) > 0) {
+        input_len += r;
+        if (input_len == cap) { cap *= 2; char *grown = realloc(input, cap); if (!grown) return 123; input = grown; }
+    }
+    double ms = 0, best; long rss = 0, rss2; int status = 0, status2;
+    if (run_once(program, 0, &ms, &rss, &status) < 0) return 121;
+    best = ms;
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0 && ms < 500.0) {
+        for (int i = 0; i < 2; i++) {
+            double again;
+            if (run_once(program, 1, &again, &rss2, &status2) == 0 && again < best) best = again;
+        }
+    }
+    fprintf(stderr, ""__LAB_METRICS__%.4f,%ld\n"", best, rss);
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     return 122;
 }";
