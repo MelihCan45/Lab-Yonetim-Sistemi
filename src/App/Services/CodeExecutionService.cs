@@ -122,7 +122,7 @@ public sealed class CodeExecutionService
                     ExecutionMilliseconds = metrics.Milliseconds > 0 ? metrics.Milliseconds : run.ElapsedMilliseconds,
                     MemoryBytes = metrics.MemoryBytes,
                     Output = testCase.IsHidden ? (passed ? "Gizli test geçti." : "Gizli test başarısız.") : TrimOutput(run.StdOut),
-                    ErrorMessage = run.TimedOut ? "Zaman sınırı aşıldı" : run.ExitCode == 137 ? "Bellek sınırı aşıldı" : run.ExitCode == 152 ? "CPU süresi sınırı aşıldı" : run.ExitCode != 0 ? TrimOutput(cleanError) : string.Empty
+                    ErrorMessage = run.TimedOut ? "Zaman sınırı aşıldı" : run.ExitCode == 137 ? "Bellek sınırı aşıldı" : run.ExitCode == 152 ? "CPU süresi sınırı aşıldı" : run.ExitCode != 0 ? (string.IsNullOrWhiteSpace(cleanError) ? $"Program hata koduyla bitti ({run.ExitCode})" : TrimOutput(cleanError)) : passed ? string.Empty : "Çıktı beklenenden farklı"
                 });
                 if (passed) response.TestsPassed++;
                 // Yalnızca normal biten çalıştırmaların runner ölçümleri analize girer
@@ -198,7 +198,8 @@ public sealed class CodeExecutionService
         string containerName = "labc-" + Guid.NewGuid().ToString("N");
         var args = new List<string>
         {
-            "run", "--rm", "--name", containerName, "--network", "none", "--memory", $"{Math.Clamp(memoryMb, 16, 1024)}m",
+            // -i: test girdisinin (stdin) konteynerdeki programa ulaşması için gerekli; yoksa program girdi bekleyip zaman aşımına düşer.
+            "run", "-i", "--rm", "--name", containerName, "--network", "none", "--memory", $"{Math.Clamp(memoryMb, 16, 1024)}m",
             "--memory-swap", $"{Math.Clamp(memoryMb, 16, 1024)}m", "--cpus", "1", "--pids-limit", "64",
             "--ulimit", $"cpu={Math.Clamp(timeLimitSeconds, 1, 600)}", "--ulimit", "fsize=10485760",
             "--ulimit", "nofile=64", "--ulimit", "core=0",
