@@ -40,8 +40,8 @@ namespace App.Views
         private int? _pendingDeleteExamId = null;
         private int? _editingExamId = null;
 
-        private static readonly IBrush ActiveBrush = Brush.Parse("#007acc");
-        private static readonly IBrush PassiveBrush = Brush.Parse("#333333");
+        private static readonly IBrush ActiveBrush = Brush.Parse("#6366F1");
+        private static readonly IBrush PassiveBrush = Brush.Parse("#14FFFFFF");
 
         public TeacherView()
         {
@@ -72,7 +72,7 @@ namespace App.Views
             }
             else
             {
-                TxtServerIp.Foreground = Brush.Parse("#ff6b6b");
+                TxtServerIp.Foreground = Brush.Parse("#FB7185");
                 TxtServerIp.Text = "Sunucu BAŞLATILAMADI: " + NetworkService.LastStartError +
                     ". macOS'ta Sistem Ayarları > Genel > AirDrop ve Handoff > AirPlay Alıcısı'nı kapatıp yeniden giriş yapın.";
             }
@@ -95,7 +95,7 @@ namespace App.Views
             CreateExamPanel.IsVisible = screen == Screen.Exam;
             ExamsPanel.IsVisible = screen == Screen.Exams;
             ActiveStudentsPanel.IsVisible = screen == Screen.ActiveStudents;
-            MenuActiveStudentsButton.Background = screen == Screen.ActiveStudents ? ActiveBrush : Brush.Parse("#174b43");
+            MenuActiveStudentsButton.Background = screen == Screen.ActiveStudents ? ActiveBrush : Brush.Parse("#134E4A");
             
             MenuResultsButton.Background =
                 screen == Screen.Results ? ActiveBrush : PassiveBrush;
@@ -233,9 +233,9 @@ namespace App.Views
             ReportOverviewTab.IsVisible = tab == "Overview";
             ReportStudentsTab.IsVisible = tab == "Students";
             ReportQuestionsTab.IsVisible = tab == "Questions";
-            BtnReportOverview.Background = Brush.Parse(tab == "Overview" ? "#007acc" : "#333333");
-            BtnReportStudents.Background = Brush.Parse(tab == "Students" ? "#007acc" : "#333333");
-            BtnReportQuestions.Background = Brush.Parse(tab == "Questions" ? "#007acc" : "#333333");
+            BtnReportOverview.Background = Brush.Parse(tab == "Overview" ? "#6366F1" : "#263052");
+            BtnReportStudents.Background = Brush.Parse(tab == "Students" ? "#6366F1" : "#263052");
+            BtnReportQuestions.Background = Brush.Parse(tab == "Questions" ? "#6366F1" : "#263052");
         }
 
         private void OnPublishReportResultsClicked(object? sender, RoutedEventArgs e)
@@ -376,7 +376,7 @@ namespace App.Views
             TxtSelectedQuestionCount.Text = $"Seçilen soru: {selected.Count}";
             TxtSelectedPoints.Text = $"Toplam puan: {total:0.##} / 100";
             bool exceedsLimit = total > 100.000001;
-            TxtSelectedPoints.Foreground = Brush.Parse(exceedsLimit ? "#ff6b6b" : "#4ec9b0");
+            TxtSelectedPoints.Foreground = Brush.Parse(exceedsLimit ? "#FB7185" : "#5EEAD4");
             TxtPointsWarning.IsVisible = exceedsLimit;
         }
 
@@ -549,7 +549,7 @@ namespace App.Views
                     {
                         if (!_questionService.UpdateCodingQuestion(newQuestion, settings, testCases))
                         {
-                            TxtStatus.Foreground = Brush.Parse("#ff6b6b");
+                            TxtStatus.Foreground = Brush.Parse("#FB7185");
                             TxtStatus.Text = "Soru bulunamadı; silinmiş olabilir.";
                             return;
                         }
@@ -557,7 +557,7 @@ namespace App.Views
                     else
                     {
                         int savedId = _questionService.AddCodingQuestion(newQuestion, settings, testCases);
-                        TxtStatus.Foreground = Brush.Parse("#4ec9b0");
+                        TxtStatus.Foreground = Brush.Parse("#5EEAD4");
                         TxtStatus.Text = $"C programlama sorusu ve {testCases.Count} test senaryosu kaydedildi. (Soru No: {savedId})";
                     }
                 }
@@ -580,7 +580,7 @@ namespace App.Views
                     {
                         if (!_questionService.UpdateQuestion(newQuestion))
                         {
-                            TxtStatus.Foreground = Brush.Parse("#ff6b6b");
+                            TxtStatus.Foreground = Brush.Parse("#FB7185");
                             TxtStatus.Text = "Soru bulunamadı; silinmiş olabilir.";
                             return;
                         }
@@ -588,14 +588,14 @@ namespace App.Views
                     else
                     {
                         _questionService.AddQuestion(newQuestion);
-                        TxtStatus.Foreground = Brush.Parse("#4ec9b0");
+                        TxtStatus.Foreground = Brush.Parse("#5EEAD4");
                         TxtStatus.Text = "Soru başarıyla kaydedildi.";
                     }
                 }
 
                 ClearForm();
                 ShowScreen(Screen.List);
-                TxtListStatus.Foreground = Brush.Parse("#4ec9b0");
+                TxtListStatus.Foreground = Brush.Parse("#5EEAD4");
                 TxtListStatus.Text = isEditing
                     ? "Soru güncellendi."
                     : qType == "Coding"
@@ -604,7 +604,7 @@ namespace App.Views
             }
             catch (Exception ex)
             {
-                TxtStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtStatus.Foreground = Brush.Parse("#FB7185");
                 TxtStatus.Text = "Soru kaydedilemedi: " + ex.Message;
             }
         }
@@ -618,7 +618,7 @@ namespace App.Views
             var question = _questionService.GetQuestionById(id);
             if (question == null)
             {
-                TxtListStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtListStatus.Foreground = Brush.Parse("#FB7185");
                 TxtListStatus.Text = "Soru bulunamadı; liste yenilendi.";
                 LoadQuestions();
                 return;
@@ -674,7 +674,7 @@ namespace App.Views
             TxtAddQuestionHeader.Text = $"Soruyu Düzenle (Soru No: {question.Id})";
             BtnSaveQuestion.Content = "Değişiklikleri Kaydet";
             ShowScreen(Screen.Add);
-            TxtStatus.Foreground = Brush.Parse("#d7ba7d");
+            TxtStatus.Foreground = Brush.Parse("#FCD34D");
             TxtStatus.Text = "Soru türü düzenlemede değiştirilemez. Daha önce teslim edilmiş sınav sonuçları değişmez.";
         }
 
@@ -729,13 +729,13 @@ namespace App.Views
                     var usedIn = _questionService.GetExamTitlesUsingQuestion(id);
                     if (usedIn.Count > 0)
                     {
-                        TxtListStatus.Foreground = Brush.Parse("#ff6b6b");
+                        TxtListStatus.Foreground = Brush.Parse("#FB7185");
                         TxtListStatus.Text = "Bu soru şu sınavlarda kullanıldığı için silinemez: " + string.Join(", ", usedIn) +
                             ". Önce soruyu bu sınavlardan çıkarın veya sınavları silin.";
                     }
                     else
                     {
-                        TxtListStatus.Foreground = Brush.Parse("#4ec9b0");
+                        TxtListStatus.Foreground = Brush.Parse("#5EEAD4");
                         TxtListStatus.Text = _questionService.DeleteQuestion(id)
                             ? "Soru silindi."
                             : "Soru bulunamadı.";
@@ -834,14 +834,14 @@ namespace App.Views
             string description = TxtExamDescription.Text?.Trim() ?? string.Empty;
             if (!int.TryParse(TxtExamDuration.Text, out int duration) || duration < 1 || duration > 600)
             {
-                TxtExamStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtExamStatus.Foreground = Brush.Parse("#FB7185");
                 TxtExamStatus.Text = "Sınav süresi 1 ile 600 dakika arasında tam sayı olmalıdır.";
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(title))
             {
-                TxtExamStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtExamStatus.Foreground = Brush.Parse("#FB7185");
                 TxtExamStatus.Text = "Lütfen sınav adı girin.";
                 return;
             }
@@ -855,14 +855,14 @@ namespace App.Views
 
             if (selectedPointsTotal > 100.000001)
             {
-                TxtExamStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtExamStatus.Foreground = Brush.Parse("#FB7185");
                 TxtExamStatus.Text = $"Seçilen soruların toplamı {selectedPointsTotal:0.##} puan. Sınav toplamı 100 puanı aşamaz. Lütfen soru seçimini düzeltin.";
                 return;
             }
 
             if (publish && selectedQuestions.Count == 0)
             {
-                TxtExamStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtExamStatus.Foreground = Brush.Parse("#FB7185");
                 TxtExamStatus.Text = "Yayınlamak için en az bir soru seçmelisiniz.";
                 return;
             }
@@ -879,7 +879,7 @@ namespace App.Views
                     bool questionsChanged = !currentIds.OrderBy(x => x).SequenceEqual(selectedQuestions.OrderBy(x => x));
                     if (questionsChanged && _examService.HasAttempts(examId))
                     {
-                        TxtExamStatus.Foreground = Brush.Parse("#ff6b6b");
+                        TxtExamStatus.Foreground = Brush.Parse("#FB7185");
                         TxtExamStatus.Text = "Bu sınava öğrenci giriş yaptığı için soruları değiştirilemez. Başlık, açıklama ve süreyi değiştirebilir ya da yeni bir sınav oluşturabilirsiniz.";
                         return;
                     }
@@ -892,7 +892,7 @@ namespace App.Views
                         _examService.PublishExam(examId);
                     }
 
-                    TxtExamStatus.Foreground = Brush.Parse("#4ec9b0");
+                    TxtExamStatus.Foreground = Brush.Parse("#5EEAD4");
                     TxtExamStatus.Text = publish ? "Sınav güncellendi ve yayınlandı." : "Sınav güncellendi.";
 
                     // Form temizlenir; aksi halde tekrar "Yayınla"ya basmak aynı sınavın kopyasını oluşturuyordu.
@@ -917,7 +917,7 @@ namespace App.Views
 
                     _examService.SetExamQuestions(newExamId, selectedQuestions);
 
-                    TxtExamStatus.Foreground = Brush.Parse("#4ec9b0");
+                    TxtExamStatus.Foreground = Brush.Parse("#5EEAD4");
                     TxtExamStatus.Text = publish
                         ? "Sınav oluşturuldu ve yayınlandı!"
                         : "Sınav taslak olarak kaydedildi.";
@@ -932,7 +932,7 @@ namespace App.Views
             }
             catch (Exception ex)
             {
-                TxtExamStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtExamStatus.Foreground = Brush.Parse("#FB7185");
                 TxtExamStatus.Text = "İşlem hatası: " + ex.Message;
             }
         }

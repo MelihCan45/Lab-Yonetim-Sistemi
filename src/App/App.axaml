@@ -2,14 +2,397 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="App.App"
              xmlns:local="using:App"
-             RequestedThemeVariant="Default">
-             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+             RequestedThemeVariant="Dark">
+             <!-- Uygulama tek tip koyu "Lab" temasıyla açılır; tüm renkler aşağıdaki kaynaklardan gelir. -->
 
     <Application.DataTemplates>
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <Application.Resources>
+        <!-- RENK PALETİ -->
+        <SolidColorBrush x:Key="LabSurfaceBrush" Color="#8C141A33"/>
+        <SolidColorBrush x:Key="LabCardBrush" Color="#B31D2545"/>
+        <SolidColorBrush x:Key="LabBorderBrush" Color="#2E3760"/>
+        <SolidColorBrush x:Key="LabTextBrush" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="LabMutedBrush" Color="#94A3B8"/>
+        <SolidColorBrush x:Key="LabAccentBrush" Color="#6366F1"/>
+
+        <LinearGradientBrush x:Key="LabAccentGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+            <GradientStop Offset="0" Color="#7C3AED"/>
+            <GradientStop Offset="0.55" Color="#4F46E5"/>
+            <GradientStop Offset="1" Color="#0EA5E9"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="LabTitleGradient" StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Offset="0" Color="#C4B5FD"/>
+            <GradientStop Offset="0.5" Color="#93C5FD"/>
+            <GradientStop Offset="1" Color="#5EEAD4"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="LabHeaderGradient" StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Offset="0" Color="#CC1B1446"/>
+            <GradientStop Offset="0.5" Color="#B3121A3A"/>
+            <GradientStop Offset="1" Color="#CC0C2A3F"/>
+        </LinearGradientBrush>
+
+        <ImageBrush x:Key="LabLoginBackground" Source="avares://App/Assets/bg-login.jpg" Stretch="UniformToFill"/>
+        <ImageBrush x:Key="LabAppBackground" Source="avares://App/Assets/bg-app.jpg" Stretch="UniformToFill"/>
+
+        <!-- İKONLAR (uygulama için çizilmiş basit vektör şekilleri) -->
+        <StreamGeometry x:Key="IconFlask">M9 2h6v2h-1v5.2l5.7 9.6A2.1 2.1 0 0 1 17.9 22H6.1a2.1 2.1 0 0 1-1.8-3.2L10 9.2V4H9zM8.3 14l-2.2 3.8c-.2.4.1.7.4.7h11c.4 0 .6-.3.4-.7L15.7 14z</StreamGeometry>
+        <StreamGeometry x:Key="IconList">M3 5h2.5v2.5H3zM8 5h13v2.5H8zM3 10.75h2.5v2.5H3zM8 10.75h13v2.5H8zM3 16.5h2.5V19H3zM8 16.5h13V19H8z</StreamGeometry>
+        <StreamGeometry x:Key="IconResults">M7 3h10v2h3v17H4V5h3zM9 5v2h6V5zM10.6 17.2l-3.5-3.5 1.4-1.4 2.1 2.1 4.9-4.9 1.4 1.4z</StreamGeometry>
+        <StreamGeometry x:Key="IconChart">M3 20h18v2H3zM5 11h3.2v7H5zM10.4 4h3.2v14h-3.2zM15.8 8h3.2v10h-3.2z</StreamGeometry>
+        <StreamGeometry x:Key="IconClock">M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zm0 2.2a7.8 7.8 0 1 1 0 15.6a7.8 7.8 0 1 1 0-15.6zM11 6.5h2v5l3.6 2.1-1 1.7-4.6-2.7z</StreamGeometry>
+        <StreamGeometry x:Key="IconPlus">M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM11 7h2v4h4v2h-4v4h-2v-4H7v-2h4z</StreamGeometry>
+        <StreamGeometry x:Key="IconPencil">M3 17.3V21h3.7L17.8 9.9l-3.7-3.7zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7z</StreamGeometry>
+        <StreamGeometry x:Key="IconFolder">M3 5a1 1 0 0 1 1-1h6l2 2h8a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z</StreamGeometry>
+        <StreamGeometry x:Key="IconUsers">M9 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8zM1 20.5c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5zM17 5.5a3.2 3.2 0 1 1 0 6.4a3.2 3.2 0 1 1 0-6.4zM18.4 14.2c2.9.5 4.6 2.6 4.6 6.3h-4.2c0-2.6-.2-4.6-.4-6.3z</StreamGeometry>
+        <StreamGeometry x:Key="IconUser">M12 3a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9zM3 21c0-4.4 4-7 9-7s9 2.6 9 7z</StreamGeometry>
+        <StreamGeometry x:Key="IconLock">M12 2a5 5 0 0 1 5 5v3h1.5a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20.5v-9A1.5 1.5 0 0 1 5.5 10H7V7a5 5 0 0 1 5-5zm0 2.2A2.8 2.8 0 0 0 9.2 7v3h5.6V7A2.8 2.8 0 0 0 12 4.2zM11 14.5v3h2v-3z</StreamGeometry>
+        <StreamGeometry x:Key="IconLogout">M10 3h9a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-9v-2h8V5h-8zM8 7l1.4 1.4L6.8 11H15v2H6.8l2.6 2.6L8 17l-5-5z</StreamGeometry>
+        <StreamGeometry x:Key="IconPlay">M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM10 7.5v9l7-4.5z</StreamGeometry>
+        <StreamGeometry x:Key="IconCode">M8.6 6.4 10 7.8 5.8 12l4.2 4.2-1.4 1.4L3 12zM15.4 6.4 21 12l-5.6 5.6-1.4-1.4 4.2-4.2L14 7.8z</StreamGeometry>
+        <StreamGeometry x:Key="IconStar">M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 20.9l1.6-7L2 9.2l7.1-.6z</StreamGeometry>
+        <StreamGeometry x:Key="IconWifi">M12 4c4 0 7.6 1.5 10.3 4l-1.5 1.5A12.6 12.6 0 0 0 12 6.1a12.6 12.6 0 0 0-8.8 3.4L1.7 8C4.4 5.5 8 4 12 4zm0 5a9 9 0 0 1 6.7 2.9l-1.5 1.5A7 7 0 0 0 12 11a7 7 0 0 0-5.2 2.4l-1.5-1.5A9 9 0 0 1 12 9zm0 5a4 4 0 0 1 3.2 1.6L12 19l-3.2-3.4A4 4 0 0 1 12 14z</StreamGeometry>
+    </Application.Resources>
+
     <Application.Styles>
         <FluentTheme />
+
+        <!-- BUTONLAR: yuvarlak köşe, yumuşak gölge; kendi rengini koruyarak hover'da hafif parlar -->
+        <Style Selector="Button">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="16,9"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#263052"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{TemplateBinding Background}"/>
+            <Setter Property="Foreground" Value="{TemplateBinding Foreground}"/>
+            <Setter Property="BorderBrush" Value="#66FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{TemplateBinding Background}"/>
+            <Setter Property="Foreground" Value="{TemplateBinding Foreground}"/>
+        </Style>
+        <Style Selector="Button:pressed">
+            <Setter Property="Opacity" Value="0.8"/>
+        </Style>
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="{StaticResource LabAccentGradient}"/>
+        </Style>
+        <Style Selector="Button.ghost">
+            <Setter Property="Background" Value="#1AFFFFFF"/>
+            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Button.danger">
+            <Setter Property="Background" Value="#E11D48"/>
+        </Style>
+        <Style Selector="Button PathIcon">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+        </Style>
+
+        <!-- METİN KUTULARI -->
+        <Style Selector="TextBox">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="MinHeight" Value="40"/>
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="SelectionBrush" Value="#4F46E5"/>
+        </Style>
+        <Style Selector="TextBox /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#99101530"/>
+            <Setter Property="BorderBrush" Value="#3A4570"/>
+            <Setter Property="CornerRadius" Value="10"/>
+        </Style>
+        <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#B3141A3A"/>
+            <Setter Property="BorderBrush" Value="#6366F1"/>
+        </Style>
+        <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="#CC0F1430"/>
+            <Setter Property="BorderBrush" Value="#818CF8"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+        </Style>
+        <Style Selector="TextBox /template/ TextBlock#PART_PlaceholderText">
+            <Setter Property="Foreground" Value="#7C8AA5"/>
+        </Style>
+        <Style Selector="TextBox PathIcon">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Foreground" Value="#818CF8"/>
+            <Setter Property="Margin" Value="12,0,0,0"/>
+        </Style>
+
+        <!-- AÇILIR LİSTE -->
+        <Style Selector="ComboBox">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="MinHeight" Value="36"/>
+        </Style>
+        <Style Selector="ComboBox /template/ Border#Background">
+            <Setter Property="Background" Value="#99101530"/>
+            <Setter Property="BorderBrush" Value="#3A4570"/>
+        </Style>
+        <Style Selector="ComboBox:pointerover /template/ Border#Background">
+            <Setter Property="Background" Value="#B3141A3A"/>
+            <Setter Property="BorderBrush" Value="#6366F1"/>
+        </Style>
+
+        <!-- LİSTELER: kart görünümü -->
+        <Style Selector="ListBox">
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="6"/>
+            <Setter Property="BorderBrush" Value="#262F55"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="Margin" Value="0,2"/>
+        </Style>
+        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#14FFFFFF"/>
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#406366F1"/>
+        </Style>
+        <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#596366F1"/>
+        </Style>
+
+        <!-- KART SINIFLARI -->
+        <Style Selector="Border.glass">
+            <Setter Property="Background" Value="{StaticResource LabSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="#2A3460"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="BoxShadow" Value="0 12 40 0 #66000000"/>
+        </Style>
+        <Style Selector="Border.logo">
+            <Setter Property="Background" Value="{StaticResource LabAccentGradient}"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="BoxShadow" Value="0 6 20 0 #807C3AED"/>
+        </Style>
+        <Style Selector="Border.tile">
+            <Setter Property="Background" Value="#991A2244"/>
+            <Setter Property="BorderBrush" Value="#2E3760"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="16"/>
+            <Setter Property="Padding" Value="18"/>
+        </Style>
+        <Style Selector="Border.chip">
+            <Setter Property="Background" Value="#1FFFFFFF"/>
+            <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="20"/>
+            <Setter Property="Padding" Value="12,6"/>
+        </Style>
+
+
+        <!-- ============ ANİMASYONLAR VE ETKİLEŞİM EFEKTLERİ ============ -->
+
+        <!-- Butonlar: üzerine gelince hafifçe büyür -->
+        <Style Selector="Button:not(.tilebtn)">
+            <Setter Property="RenderTransform" Value="scale(1)"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.12"/>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.15" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button:not(.tilebtn):pointerover">
+            <Setter Property="RenderTransform" Value="scale(1.04)"/>
+        </Style>
+        <Style Selector="Button:not(.tilebtn):pressed">
+            <Setter Property="RenderTransform" Value="scale(0.97)"/>
+        </Style>
+        <!-- Ana (degrade) butonlarda mor ışıma -->
+        <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BoxShadow" Value="0 4 14 0 #557C3AED"/>
+        </Style>
+        <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BoxShadow" Value="0 6 26 0 #AA6366F1"/>
+        </Style>
+        <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BoxShadow" Value="0 4 20 0 #88E11D48"/>
+        </Style>
+
+        <!-- Hızlı başlangıç kartları: üzerine gelince yukarı kalkar ve parlar -->
+        <Style Selector="Button.tilebtn Border.tile">
+            <Setter Property="RenderTransform" Value="translateY(0px)"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut"/>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.22"/>
+                    <BrushTransition Property="Background" Duration="0:0:0.22"/>
+                    <BoxShadowsTransition Property="BoxShadow" Duration="0:0:0.22"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Button.tilebtn:pointerover Border.tile">
+            <Setter Property="RenderTransform" Value="translateY(-6px)"/>
+            <Setter Property="BorderBrush" Value="#818CF8"/>
+            <Setter Property="Background" Value="#CC232C58"/>
+            <Setter Property="BoxShadow" Value="0 14 34 0 #667C3AED"/>
+        </Style>
+        <Style Selector="Button.tilebtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="Button.tilebtn:pointerover Border.tileicon">
+            <Setter Property="RenderTransform" Value="rotate(-8deg) scale(1.12)"/>
+        </Style>
+        <Style Selector="Border.tileicon">
+            <Setter Property="RenderTransform" Value="rotate(0deg) scale(1)"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.25" Easing="BackEaseOut"/>
+                </Transitions>
+            </Setter>
+        </Style>
+
+        <!-- Ekran geçişi: bir panel açıldığında yumuşakça belirir ve yukarı kayar -->
+        <Style Selector=":is(Control).page[IsVisible=True]">
+            <Style.Animations>
+                <Animation Duration="0:0:0.38" Easing="CubicEaseOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0"/>
+                        <Setter Property="TranslateTransform.Y" Value="18"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="1"/>
+                        <Setter Property="TranslateTransform.Y" Value="0"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Liste kartları: yüklenirken sırayla kayarak gelir (otomatik yenilenen listeler hariç) -->
+        <Style Selector="ListBox:not(.live) ListBoxItem">
+            <Style.Animations>
+                <Animation Duration="0:0:0.35" Easing="CubicEaseOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0"/>
+                        <Setter Property="TranslateTransform.X" Value="-14"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="1"/>
+                        <Setter Property="TranslateTransform.X" Value="0"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Giriş ekranı: kart ve tanıtım yazısı açılışta süzülerek gelir -->
+        <Style Selector=":is(Control).enter-up">
+            <Style.Animations>
+                <Animation Duration="0:0:0.7" Easing="QuinticEaseOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0"/>
+                        <Setter Property="TranslateTransform.Y" Value="40"/><Setter Property="ScaleTransform.ScaleX" Value="0.97"/><Setter Property="ScaleTransform.ScaleY" Value="0.97"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="1"/>
+                        <Setter Property="TranslateTransform.Y" Value="0"/><Setter Property="ScaleTransform.ScaleX" Value="1"/><Setter Property="ScaleTransform.ScaleY" Value="1"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector=":is(Control).enter-left">
+            <Style.Animations>
+                <Animation Duration="0:0:0.8" Easing="QuinticEaseOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0"/>
+                        <Setter Property="TranslateTransform.X" Value="-50"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="1"/>
+                        <Setter Property="TranslateTransform.X" Value="0"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Giriş ekranındaki yavaşça süzülen ışık küreleri (yalnızca giriş/kayıt ekranında) -->
+        <Style Selector="Ellipse.orb">
+            <Setter Property="IsHitTestVisible" Value="False"/>
+        </Style>
+        <Style Selector="Ellipse.orb1">
+            <Style.Animations>
+                <Animation Duration="0:0:14" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%"><Setter Property="TranslateTransform.X" Value="0"/><Setter Property="TranslateTransform.Y" Value="0"/><Setter Property="ScaleTransform.ScaleX" Value="1"/><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="TranslateTransform.X" Value="160"/><Setter Property="TranslateTransform.Y" Value="90"/><Setter Property="ScaleTransform.ScaleX" Value="1.25"/><Setter Property="ScaleTransform.ScaleY" Value="1.25"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="Ellipse.orb2">
+            <Style.Animations>
+                <Animation Duration="0:0:18" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%"><Setter Property="TranslateTransform.X" Value="0"/><Setter Property="TranslateTransform.Y" Value="0"/><Setter Property="ScaleTransform.ScaleX" Value="1.1"/><Setter Property="ScaleTransform.ScaleY" Value="1.1"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="TranslateTransform.X" Value="-180"/><Setter Property="TranslateTransform.Y" Value="-110"/><Setter Property="ScaleTransform.ScaleX" Value="0.9"/><Setter Property="ScaleTransform.ScaleY" Value="0.9"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+        <Style Selector="Ellipse.orb3">
+            <Style.Animations>
+                <Animation Duration="0:0:11" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%"><Setter Property="TranslateTransform.X" Value="0"/><Setter Property="TranslateTransform.Y" Value="0"/><Setter Property="Opacity" Value="0.5"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="TranslateTransform.X" Value="-120"/><Setter Property="TranslateTransform.Y" Value="140"/><Setter Property="Opacity" Value="0.9"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Logo: hafif nefes alma efekti -->
+        <Style Selector="Border.logo.breathe">
+            <Style.Animations>
+                <Animation Duration="0:0:2.6" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%"><Setter Property="TranslateTransform.Y" Value="0"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="TranslateTransform.Y" Value="-6"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Canlı gösterge: yeşil noktanın etrafında yayılan halka -->
+        <Style Selector="Ellipse.pulse">
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Style.Animations>
+                <Animation Duration="0:0:1.8" IterationCount="Infinite" Easing="CubicEaseOut">
+                    <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleX" Value="1"/><Setter Property="ScaleTransform.ScaleY" Value="1"/><Setter Property="Opacity" Value="0.8"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleX" Value="2.6"/><Setter Property="ScaleTransform.ScaleY" Value="2.6"/><Setter Property="Opacity" Value="0"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Sonuç kartlarındaki yıldız: hafifçe parıldar -->
+        <Style Selector="PathIcon.twinkle">
+            <Style.Animations>
+                <Animation Duration="0:0:1.6" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="-12"/><Setter Property="ScaleTransform.ScaleX" Value="0.9"/><Setter Property="ScaleTransform.ScaleY" Value="0.9"/><Setter Property="Opacity" Value="0.75"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="12"/><Setter Property="ScaleTransform.ScaleX" Value="1.15"/><Setter Property="ScaleTransform.ScaleY" Value="1.15"/><Setter Property="Opacity" Value="1"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- Büyük başlıklar: yumuşak belirme -->
+        <Style Selector="TextBlock.hero">
+            <Style.Animations>
+                <Animation Duration="0:0:0.9" Easing="QuinticEaseOut">
+                    <KeyFrame Cue="0%"><Setter Property="Opacity" Value="0"/><Setter Property="ScaleTransform.ScaleX" Value="0.92"/><Setter Property="ScaleTransform.ScaleY" Value="0.92"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="Opacity" Value="1"/><Setter Property="ScaleTransform.ScaleX" Value="1"/><Setter Property="ScaleTransform.ScaleY" Value="1"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- KAYDIRMA ÇUBUĞU -->
+        <Style Selector="ScrollBar">
+            <Setter Property="Opacity" Value="0.8"/>
+        </Style>
     </Application.Styles>
 </Application>

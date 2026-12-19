@@ -6,34 +6,127 @@
         Title="Lab Yönetim Sistemi"
         Width="1280" Height="820"
         MinWidth="1024" MinHeight="700"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource LabAppBackground}">
 
-    <Grid Background="#1e1e1e">
-        <Border Width="420"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Background="#252526"
-                BorderBrush="#3e3e42"
-                BorderThickness="1"
-                CornerRadius="12"
-                Padding="30">
-            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-                <TextBlock Grid.Row="0" Text="Sistem Girişi" FontSize="24" FontWeight="Bold"
-                           Foreground="White" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+    <!-- GİRİŞ EKRANI: solda tanıtım, sağda cam efektli giriş kartı -->
+    <Grid Background="{StaticResource LabLoginBackground}" ColumnDefinitions="*,Auto">
 
-                <TextBlock Grid.Row="1" Text="Kullanıcı Adı:" Foreground="#dcdcdc" Margin="0,5"/>
-                <TextBox Grid.Row="2" x:Name="UsernameBox" PlaceholderText="Kullanıcı adınızı girin" Margin="0,0,0,15"/>
+        <!-- HAREKETLİ IŞIK KÜRELERİ (yalnızca dekor, tıklamayı engellemez) -->
+        <Panel Grid.ColumnSpan="2" ClipToBounds="True" IsHitTestVisible="False">
+            <Ellipse Classes="orb orb1" Width="620" Height="620" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-180,-200,0,0">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Offset="0" Color="#667C3AED"/>
+                        <GradientStop Offset="1" Color="#007C3AED"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Classes="orb orb2" Width="700" Height="700" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-220,-260">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Offset="0" Color="#5506B6D4"/>
+                        <GradientStop Offset="1" Color="#0006B6D4"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Classes="orb orb3" Width="420" Height="420" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="200,-120,0,0">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Offset="0" Color="#55DB2777"/>
+                        <GradientStop Offset="1" Color="#00DB2777"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+        </Panel>
 
-                <TextBlock Grid.Row="3" Text="Şifre:" Foreground="#dcdcdc" Margin="0,5"/>
-                <TextBox Grid.Row="4" x:Name="PasswordBox" PlaceholderText="Şifrenizi girin" PasswordChar="*" Margin="0,0,0,20"/>
+        <!-- TANITIM ALANI -->
+        <StackPanel Grid.Column="0" Classes="enter-left" VerticalAlignment="Center" Margin="80,0,40,0" Spacing="22" MaxWidth="560" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="14">
+                <Border Classes="logo breathe" Width="56" Height="56" CornerRadius="16">
+                    <PathIcon Data="{StaticResource IconFlask}" Width="28" Height="28" Foreground="White"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="LAB YÖNETİM SİSTEMİ" Foreground="#A5B4FC" FontSize="13" FontWeight="Bold" LetterSpacing="2"/>
+                    <TextBlock Text="Bilgisayar laboratuvarı sınav platformu" Foreground="#94A3B8" FontSize="13"/>
+                </StackPanel>
+            </StackPanel>
 
-                <Button Grid.Row="5" Content="Giriş Yap" HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Center" Padding="10" Click="OnLoginClick"/>
-                <Button Grid.Row="6" Content="Kayıt Ol" HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Center" Padding="10" Margin="0,10,0,0" Click="OnRegisterClick"/>
-                <TextBlock Grid.Row="7" x:Name="StatusMessage" Margin="0,15,0,0"
-                           HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="#ff6b6b"/>
-            </Grid>
+            <TextBlock FontSize="46" FontWeight="ExtraBold" TextWrapping="Wrap" Foreground="White" LineHeight="54">
+                <Run Text="Sınavlarını"/>
+                <LineBreak/>
+                <Run Text="tek panelden yönet." Foreground="{StaticResource LabTitleGradient}"/>
+            </TextBlock>
+
+            <TextBlock Text="Soru bankası oluştur, sınavı laboratuvardaki tüm bilgisayarlara yayınla, öğrencileri canlı takip et ve sonuçları anında analiz et."
+                       Foreground="#CBD5E1" FontSize="16" TextWrapping="Wrap" LineHeight="24"/>
+
+            <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10">
+                <Border Classes="chip">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Data="{StaticResource IconWifi}" Width="14" Height="14" Foreground="#5EEAD4"/>
+                        <TextBlock Text="LAN üzerinden canlı sınav" Foreground="White" FontSize="13"/>
+                    </StackPanel>
+                </Border>
+                <Border Classes="chip">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Data="{StaticResource IconCode}" Width="14" Height="14" Foreground="#C4B5FD"/>
+                        <TextBlock Text="C kod değerlendirme" Foreground="White" FontSize="13"/>
+                    </StackPanel>
+                </Border>
+                <Border Classes="chip">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <PathIcon Data="{StaticResource IconChart}" Width="14" Height="14" Foreground="#93C5FD"/>
+                        <TextBlock Text="Raporlama ve analiz" Foreground="White" FontSize="13"/>
+                    </StackPanel>
+                </Border>
+            </WrapPanel>
+        </StackPanel>
+
+        <!-- GİRİŞ KARTI -->
+        <Border Grid.Column="1" Classes="glass enter-up" Width="420" Margin="0,0,80,0"
+                VerticalAlignment="Center" Padding="36,34" CornerRadius="24"
+                Background="#B30F1430" BorderBrush="#3D4A80">
+            <StackPanel Spacing="16">
+                <StackPanel Spacing="6" Margin="0,0,0,6">
+                    <TextBlock Text="Tekrar hoş geldin" Foreground="White" FontSize="26" FontWeight="Bold"/>
+                    <TextBlock Text="Devam etmek için hesabına giriş yap." Foreground="#94A3B8" FontSize="14"/>
+                </StackPanel>
+
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Kullanıcı Adı" Foreground="#CBD5E1" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBox x:Name="UsernameBox" PlaceholderText="Kullanıcı adınızı girin" MinHeight="46">
+                        <TextBox.InnerLeftContent>
+                            <PathIcon Data="{StaticResource IconUser}"/>
+                        </TextBox.InnerLeftContent>
+                    </TextBox>
+                </StackPanel>
+
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Şifre" Foreground="#CBD5E1" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBox x:Name="PasswordBox" PlaceholderText="Şifrenizi girin" PasswordChar="•" MinHeight="46">
+                        <TextBox.InnerLeftContent>
+                            <PathIcon Data="{StaticResource IconLock}"/>
+                        </TextBox.InnerLeftContent>
+                    </TextBox>
+                </StackPanel>
+
+                <Button Classes="primary" Content="Giriş Yap" HorizontalAlignment="Stretch" FontSize="15"
+                        HorizontalContentAlignment="Center" Padding="12" Margin="0,8,0,0" CornerRadius="12"
+                        Click="OnLoginClick"/>
+
+                <Grid ColumnDefinitions="*,Auto,*" Margin="0,2">
+                    <Border Grid.Column="0" Height="1" Background="#2E3760" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="hesabın yok mu?" Foreground="#64748B" FontSize="12" Margin="12,0"/>
+                    <Border Grid.Column="2" Height="1" Background="#2E3760" VerticalAlignment="Center"/>
+                </Grid>
+
+                <Button Classes="ghost" Content="Öğrenci Olarak Kayıt Ol" HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center" Padding="12" CornerRadius="12" Click="OnRegisterClick"/>
+
+                <TextBlock x:Name="StatusMessage" TextWrapping="Wrap" TextAlignment="Center"
+                           HorizontalAlignment="Center" FontWeight="SemiBold" Foreground="#FB7185"/>
+            </StackPanel>
         </Border>
     </Grid>
 </Window>

@@ -683,9 +683,9 @@ namespace App.Views
 
         private void SetStudentTab(string activeTab)
         {
-            BtnTabActiveExams.Background = Avalonia.Media.Brush.Parse(activeTab == "active" ? "#0e639c" : "#333333");
-            BtnTabMyExams.Background = Avalonia.Media.Brush.Parse(activeTab == "mine" ? "#0e639c" : "#333333");
-            BtnTabPastExams.Background = Avalonia.Media.Brush.Parse(activeTab == "results" ? "#0e639c" : "#333333");
+            BtnTabActiveExams.Background = Avalonia.Media.Brush.Parse(activeTab == "active" ? "#6366F1" : "#14FFFFFF");
+            BtnTabMyExams.Background = Avalonia.Media.Brush.Parse(activeTab == "mine" ? "#6366F1" : "#14FFFFFF");
+            BtnTabPastExams.Background = Avalonia.Media.Brush.Parse(activeTab == "results" ? "#6366F1" : "#14FFFFFF");
             ExamListPanel.IsVisible = activeTab == "active";
             MyExamsPanel.IsVisible = activeTab == "mine";
             PastExamsPanel.IsVisible = activeTab == "results";
