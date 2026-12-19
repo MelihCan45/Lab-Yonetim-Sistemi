@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using App.Models;
 using App.Services;
 using System;
@@ -29,8 +30,13 @@ namespace App.Views
         private readonly LogService _logService;
         private readonly ReportingService _reportingService;
 
+        // "Aktif Oturumlar" ekranı açıkken listeyi kendiliğinden yenileyen zamanlayıcı
+        private readonly DispatcherTimer _activeStudentsTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+
         private Screen _current = Screen.Welcome;
         private int? _pendingDeleteId = null;
+        // Düzenlenen sorunun Id'si; null ise form yeni soru ekler.
+        private int? _editingQuestionId = null;
         private int? _pendingDeleteExamId = null;
         private int? _editingExamId = null;
 
@@ -59,6 +65,9 @@ namespace App.Views
             NetworkService.StartServer(5000);
             string localIp = NetworkService.GetLocalIPAddress();
             TxtServerIp.Text = $"Sunucu Aktif (LAN IP: {localIp}:5000)";
+
+            _activeStudentsTimer.Tick += (s, e) => LoadActiveStudents();
+            this.DetachedFromVisualTree += (s, e) => _activeStudentsTimer.Stop();
 
             ShowScreen(Screen.Welcome);
         }
@@ -127,6 +136,16 @@ namespace App.Views
             {
                 TxtExamsStatus.Text = string.Empty;
                 LoadExams();
+            }
+
+            if (screen == Screen.ActiveStudents)
+            {
+                LoadActiveStudents();
+                _activeStudentsTimer.Start();
+            }
+            else
+            {
+                _activeStudentsTimer.Stop();
             }
         }
 
@@ -287,6 +306,9 @@ namespace App.Views
 
         private void OnMenuAddClicked(object? sender, RoutedEventArgs e)
         {
+            // Menüden açılan form her zaman boş "yeni soru" formudur.
+            if (_editingQuestionId != null)
+                ClearForm();
             ShowScreen(_current == Screen.Add
                 ? Screen.Welcome
                 : Screen.Add);
@@ -409,8 +431,10 @@ namespace App.Views
             int selectedType = cmbType?.SelectedIndex ?? 0;
             string qType = selectedType == 1 ? "Classic" : selectedType == 2 ? "Coding" : "MultipleChoice";
 
+            bool isEditing = _editingQuestionId != null;
             var newQuestion = new Question
             {
+                Id = _editingQuestionId ?? 0,
                 QuestionText = TxtQuestionText.Text?.Trim() ?? string.Empty,
                 Category = TxtCategory.Text?.Trim() ?? string.Empty,
                 QuestionType = qType,
@@ -510,9 +534,21 @@ namespace App.Views
                         IsHidden = true
                     }).ToList();
 
-                    int savedId = _questionService.AddCodingQuestion(newQuestion, settings, testCases);
-                    TxtStatus.Foreground = Brush.Parse("#4ec9b0");
-                    TxtStatus.Text = $"C programlama sorusu ve {testCases.Count} test senaryosu kaydedildi. (Soru No: {savedId})";
+                    if (isEditing)
+                    {
+                        if (!_questionService.UpdateCodingQuestion(newQuestion, settings, testCases))
+                        {
+                            TxtStatus.Foreground = Brush.Parse("#ff6b6b");
+                            TxtStatus.Text = "Soru bulunamadı; silinmiş olabilir.";
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        int savedId = _questionService.AddCodingQuestion(newQuestion, settings, testCases);
+                        TxtStatus.Foreground = Brush.Parse("#4ec9b0");
+                        TxtStatus.Text = $"C programlama sorusu ve {testCases.Count} test senaryosu kaydedildi. (Soru No: {savedId})";
+                    }
                 }
                 else
                 {
@@ -529,23 +565,115 @@ namespace App.Views
                         return;
                     }
 
-                    _questionService.AddQuestion(newQuestion);
-                    TxtStatus.Foreground = Brush.Parse("#4ec9b0");
-                    TxtStatus.Text = "Soru başarıyla kaydedildi.";
+                    if (isEditing)
+                    {
+                        if (!_questionService.UpdateQuestion(newQuestion))
+                        {
+                            TxtStatus.Foreground = Brush.Parse("#ff6b6b");
+                            TxtStatus.Text = "Soru bulunamadı; silinmiş olabilir.";
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        _questionService.AddQuestion(newQuestion);
+                        TxtStatus.Foreground = Brush.Parse("#4ec9b0");
+                        TxtStatus.Text = "Soru başarıyla kaydedildi.";
+                    }
                 }
 
                 ClearForm();
                 ShowScreen(Screen.List);
                 TxtListStatus.Foreground = Brush.Parse("#4ec9b0");
-                TxtListStatus.Text = qType == "Coding"
-                    ? "C programlama sorusu test senaryolarıyla birlikte kaydedildi."
-                    : "Soru başarıyla kaydedildi.";
+                TxtListStatus.Text = isEditing
+                    ? "Soru güncellendi."
+                    : qType == "Coding"
+                        ? "C programlama sorusu test senaryolarıyla birlikte kaydedildi."
+                        : "Soru başarıyla kaydedildi.";
             }
             catch (Exception ex)
             {
                 TxtStatus.Foreground = Brush.Parse("#ff6b6b");
                 TxtStatus.Text = "Soru kaydedilemedi: " + ex.Message;
             }
+        }
+
+        // Listeden seçilen soruyu "Soru Ekle" formuna doldurur ve formu düzenleme moduna alır.
+        private void OnEditQuestionClicked(object? sender, RoutedEventArgs e)
+        {
+            if (sender is not Button { Tag: int id })
+                return;
+
+            var question = _questionService.GetQuestionById(id);
+            if (question == null)
+            {
+                TxtListStatus.Foreground = Brush.Parse("#ff6b6b");
+                TxtListStatus.Text = "Soru bulunamadı; liste yenilendi.";
+                LoadQuestions();
+                return;
+            }
+
+            ClearForm();
+            _editingQuestionId = question.Id;
+
+            var cmbType = this.FindControl<ComboBox>("CmbQuestionType");
+            if (cmbType != null)
+            {
+                cmbType.SelectedIndex = question.QuestionType switch
+                {
+                    "Classic" => 1,
+                    "Coding" => 2,
+                    _ => 0
+                };
+                // Türü değiştirmek eski cevapları/test caseleri anlamsız bırakır; düzenlemede kilitli.
+                cmbType.IsEnabled = false;
+            }
+
+            TxtQuestionText.Text = question.QuestionText;
+            TxtQuestionPoints.Text = question.Points.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            TxtCategory.Text = question.Category;
+
+            if (question.QuestionType == "Coding")
+            {
+                var settings = _questionService.GetCodingQuestionSettings(question.Id);
+                if (settings != null)
+                {
+                    SelectComboItem(this.FindControl<ComboBox>("CmbExpectedTime"), settings.ExpectedTimeComplexity);
+                    SelectComboItem(this.FindControl<ComboBox>("CmbExpectedSpace"), settings.ExpectedSpaceComplexity);
+                    this.FindControl<TextBox>("TxtCodeTimeLimit")!.Text = settings.TimeLimitSeconds.ToString();
+                    this.FindControl<TextBox>("TxtCodeMemoryLimit")!.Text = settings.MemoryLimitMb.ToString();
+                    this.FindControl<TextBox>("TxtCodeTestWeight")!.Text = settings.TestCaseWeight.ToString(System.Globalization.CultureInfo.CurrentCulture);
+                    this.FindControl<TextBox>("TxtCodeComplexityWeight")!.Text = settings.ComplexityWeight.ToString(System.Globalization.CultureInfo.CurrentCulture);
+                }
+
+                // Testler formda boş satırla ayrılmış bloklar olarak gösterilir (kaydederken aynı biçimde okunur).
+                var testCases = _questionService.GetCodingTestCases(question.Id, includeHidden: true);
+                this.FindControl<TextBox>("TxtTestInputs")!.Text = string.Join("\n\n", testCases.Select(t => t.Input));
+                this.FindControl<TextBox>("TxtExpectedOutputs")!.Text = string.Join("\n\n", testCases.Select(t => t.ExpectedOutput));
+            }
+            else
+            {
+                TxtOptA.Text = question.OptionA;
+                TxtOptB.Text = question.OptionB;
+                TxtOptC.Text = question.OptionC;
+                TxtOptD.Text = question.OptionD;
+                TxtCorrectAnswer.Text = question.CorrectAnswer;
+            }
+
+            TxtAddQuestionHeader.Text = $"Soruyu Düzenle (Soru No: {question.Id})";
+            BtnSaveQuestion.Content = "Değişiklikleri Kaydet";
+            ShowScreen(Screen.Add);
+            TxtStatus.Foreground = Brush.Parse("#d7ba7d");
+            TxtStatus.Text = "Soru türü düzenlemede değiştirilemez. Daha önce teslim edilmiş sınav sonuçları değişmez.";
+        }
+
+        private static void SelectComboItem(ComboBox? comboBox, string value)
+        {
+            if (comboBox == null) return;
+            var match = comboBox.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(item => string.Equals(item.Content?.ToString(), value, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+                comboBox.SelectedItem = match;
         }
 
         private void OnDeleteQuestionClicked(object? sender, RoutedEventArgs e)
@@ -649,7 +777,16 @@ namespace App.Views
             TxtOptD.Text = string.Empty;
             TxtCorrectAnswer.Text = string.Empty;
             var cmbType = this.FindControl<ComboBox>("CmbQuestionType");
-            if (cmbType != null) cmbType.SelectedIndex = 0;
+            if (cmbType != null)
+            {
+                cmbType.SelectedIndex = 0;
+                cmbType.IsEnabled = true;
+            }
+            this.FindControl<ComboBox>("CmbExpectedTime")!.SelectedIndex = 2;
+            this.FindControl<ComboBox>("CmbExpectedSpace")!.SelectedIndex = 0;
+            _editingQuestionId = null;
+            TxtAddQuestionHeader.Text = "Yeni Soru Ekle";
+            BtnSaveQuestion.Content = "Soruyu Kaydet";
             this.FindControl<TextBox>("TxtTestInputs")!.Text = string.Empty;
             this.FindControl<TextBox>("TxtExpectedOutputs")!.Text = string.Empty;
             this.FindControl<TextBox>("TxtCodeTimeLimit")!.Text = "5";

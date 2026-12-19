@@ -362,6 +362,35 @@ namespace App.Services
             return Convert.ToInt32(command.ExecuteScalar()) > 0;
         }
 
+        /// <summary>Öğrencinin bu sınavdaki katılım kaydının başlangıç zamanını ve durumunu getirir.</summary>
+        public (DateTime StartedAt, string Status)? GetAttempt(int examId, string studentName)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"SELECT StartedAt, Status FROM ExamAttempts
+                WHERE ExamId=$examId AND StudentName=$studentName
+                ORDER BY Id DESC LIMIT 1;";
+            command.Parameters.AddWithValue("$examId", examId);
+            command.Parameters.AddWithValue("$studentName", studentName ?? string.Empty);
+            using var reader = command.ExecuteReader();
+            if (!reader.Read()) return null;
+            if (!DateTime.TryParse(reader.GetString(0), null, System.Globalization.DateTimeStyles.RoundtripKind, out var startedAt))
+                return null;
+            return (startedAt, reader.GetString(1));
+        }
+
+        /// <summary>Süresi dolduktan sonra teslim etmeye çalışan öğrencinin katılımını kapatır.</summary>
+        public void MarkAttemptExpired(int examId, string studentName)
+        {
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"UPDATE ExamAttempts SET Status='Expired'
+                WHERE ExamId=$examId AND StudentName=$studentName AND Status='Started';";
+            command.Parameters.AddWithValue("$examId", examId);
+            command.Parameters.AddWithValue("$studentName", studentName ?? string.Empty);
+            command.ExecuteNonQuery();
+        }
+
         // Öğrencinin sınav sonucunu veri tabanına kaydeder
         public bool SaveExamResult(ExamResult result)
         {

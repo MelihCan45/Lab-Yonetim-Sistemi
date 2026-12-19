@@ -212,14 +212,23 @@
 
                             </StackPanel>
 
-                            <Button Grid.Column="1"
-                                    Content="Sil"
-                                    Tag="{Binding Id}"
-                                    Click="OnDeleteQuestionClicked"
-                                    Background="#c42b1c"
-                                    Foreground="White"
-                                    VerticalAlignment="Center"
-                                    Padding="14,6"/>
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        Spacing="6"
+                                        VerticalAlignment="Center">
+                                <Button Content="Düzenle"
+                                        Tag="{Binding Id}"
+                                        Click="OnEditQuestionClicked"
+                                        Background="#007acc"
+                                        Foreground="White"
+                                        Padding="14,6"/>
+                                <Button Content="Sil"
+                                        Tag="{Binding Id}"
+                                        Click="OnDeleteQuestionClicked"
+                                        Background="#c42b1c"
+                                        Foreground="White"
+                                        Padding="14,6"/>
+                            </StackPanel>
                         </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
@@ -252,7 +261,8 @@
             <StackPanel Margin="20"
                         Spacing="8" HorizontalAlignment="Stretch">
 
-                <TextBlock Text="Yeni Soru Ekle"
+                <TextBlock x:Name="TxtAddQuestionHeader"
+                           Text="Yeni Soru Ekle"
                            Foreground="#4ec9b0"
                            FontSize="20"
                            FontWeight="Bold"/>
@@ -381,7 +391,8 @@
                             Background="#555555"
                             Foreground="White"/>
 
-                    <Button Content="Soruyu Kaydet"
+                    <Button x:Name="BtnSaveQuestion"
+                            Content="Soruyu Kaydet"
                             Click="OnAddQuestionClicked"
                             Background="#007acc"
                             Foreground="White"/>
@@ -917,7 +928,7 @@
                     </Border>
                 </StackPanel>
 
-                <TextBlock Text="Öğrenci bilgisayarlarından son 2 dakika içinde sinyal gönderen oturumlar otomatik listelenir." Foreground="#9d9d9d" FontSize="13"/>
+                <TextBlock Text="Öğrenci bilgisayarlarından son 2 dakika içinde sinyal gönderen oturumlar listelenir; liste 5 saniyede bir kendiliğinden yenilenir." Foreground="#9d9d9d" FontSize="13"/>
 
                 <ListBox x:Name="ActiveStudentsListBox" Height="380" Background="#252526" Foreground="White">
                     <ListBox.ItemTemplate>

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -25,17 +26,40 @@ namespace App.Services
         public string StudentName { get; set; } = string.Empty;
     }
 
+    /// <summary>Sunucunun SUBMIT_RESULT isteğine verdiği cevap.</summary>
+    public class SubmitResultResponse
+    {
+        // SUCCESS, TIME_EXPIRED, NO_ACTIVE_ATTEMPT, EXAM_NOT_AVAILABLE, INVALID_REQUEST
+        public string Status { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
+        // Sunucunun hesapladığı sonuç (yalnızca SUCCESS durumunda dolu).
+        public ExamResult? Result { get; set; }
+    }
+
     public class NetworkService
     {
         private static TcpListener? _listener;
         private static UdpClient? _discoveryListener;
         private static bool _isServerRunning = false;
+        public static bool IsServerRunning => _isServerRunning;
         private const int DiscoveryPort = 5001;
         private const string DiscoveryRequest = "LAB_SERVER_DISCOVER";
         private static int _serverPort = 5000;
         private static readonly ExamService _examService = new ExamService();
         private static readonly LogService _logService = new LogService();
         private static readonly CodeExecutionService _codeExecutionService = new CodeExecutionService();
+        private static readonly ExamGradingService _gradingService = new ExamGradingService();
+
+        // Süre dolunca öğrenci otomatik teslim eder; kodlama sorularını son kez çalıştırma ve
+        // ağ gecikmesi için sınav süresine bu kadar ek pay tanınır. Sonrasındaki teslimler reddedilir.
+        private static readonly TimeSpan SubmissionGracePeriod = TimeSpan.FromMinutes(2);
+
+        /// <summary>Öğrencinin sınav süresi (ek pay dahil) hâlâ devam ediyor mu?</summary>
+        private static bool IsWithinExamTime(Exam exam, DateTime startedAt)
+        {
+            int durationMinutes = exam.DurationMinutes > 0 ? exam.DurationMinutes : 15;
+            return DateTime.Now <= startedAt.AddMinutes(durationMinutes).Add(SubmissionGracePeriod);
+        }
 
         // Aktif öğrencileri sunucu hafızasında tutan liste
         private static readonly ConcurrentDictionary<string, ActiveStudentInfo> _activeStudents = new();
@@ -135,16 +159,38 @@ namespace App.Services
             int timeoutMilliseconds = 3000)
         {
             var foundServers = new Dictionary<string, ServerDiscoveryInfo>();
+            var ownAddresses = new HashSet<string>(
+                GetLocalIPv4Interfaces().Select(x => x.Address.ToString()));
 
-            // Önce ağdaki diğer öğretmen bilgisayarlarını UDP broadcast ile ara.
-            // UDP kullanılamazsa yerel bilgisayar kontrolünü yine de yapabilmeliyiz.
+            // Ağdaki öğretmen bilgisayarlarını UDP broadcast ile ara.
+            // Windows 255.255.255.255 adresine yalnızca tek bir ağ kartından gönderir;
+            // Docker/VirtualBox gibi sanal kartlar varsa istek yanlış karttan çıkabilir.
+            // Bu yüzden her ağ kartının kendi alt ağ yayın adresine de ayrıca gönderilir.
             try
             {
                 using var udp = new UdpClient(AddressFamily.InterNetwork);
                 udp.EnableBroadcast = true;
                 byte[] requestBytes = Encoding.UTF8.GetBytes(DiscoveryRequest);
-                await udp.SendAsync(requestBytes, requestBytes.Length,
-                    new IPEndPoint(IPAddress.Broadcast, DiscoveryPort));
+
+                var targets = new HashSet<IPAddress> { IPAddress.Broadcast };
+                foreach (var nic in GetLocalIPv4Interfaces())
+                {
+                    if (nic.Broadcast != null)
+                        targets.Add(nic.Broadcast);
+                }
+
+                foreach (var target in targets)
+                {
+                    try
+                    {
+                        await udp.SendAsync(requestBytes, requestBytes.Length,
+                            new IPEndPoint(target, DiscoveryPort));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($">>> UDP YAYIN HATASI ({target}): {ex.Message} <<<");
+                    }
+                }
 
                 using var cancellation = new System.Threading.CancellationTokenSource(timeoutMilliseconds);
                 try
@@ -152,12 +198,26 @@ namespace App.Services
                     while (!cancellation.IsCancellationRequested)
                     {
                         UdpReceiveResult received = await udp.ReceiveAsync(cancellation.Token);
-                        var server = JsonSerializer.Deserialize<ServerDiscoveryInfo>(
-                            Encoding.UTF8.GetString(received.Buffer));
-                        if (server == null || string.IsNullOrWhiteSpace(server.IpAddress))
+                        ServerDiscoveryInfo? server;
+                        try
+                        {
+                            server = JsonSerializer.Deserialize<ServerDiscoveryInfo>(
+                                Encoding.UTF8.GetString(received.Buffer));
+                        }
+                        catch (JsonException)
+                        {
+                            continue;
+                        }
+                        if (server == null)
                             continue;
 
-                        server.IpAddress = received.RemoteEndPoint.Address.ToString();
+                        string senderIp = received.RemoteEndPoint.Address.ToString();
+
+                        // Bu bilgisayarın kendi cevabı aşağıdaki yerel kontrolde ele alınır.
+                        if (ownAddresses.Contains(senderIp) || IPAddress.IsLoopback(received.RemoteEndPoint.Address))
+                            continue;
+
+                        server.IpAddress = senderIp;
                         if (!foundServers.ContainsKey(server.IpAddress))
                             foundServers.Add(server.IpAddress, server);
                     }
@@ -172,26 +232,29 @@ namespace App.Services
                 Console.WriteLine($">>> UDP SUNUCU ARAMA HATASI: {ex.Message} <<<");
             }
 
-            // Aynı bilgisayarda UDP broadcast loopback'e dönmeyebilir.
-            // TCP portunu doğrudan kontrol ederek bu bilgisayarı listeye ekle.
+            var result = foundServers.Values.OrderBy(x => x.Name).ToList();
+
+            // Aynı bilgisayarda öğretmen oturumu açıksa (ör. tek bilgisayarda deneme)
+            // bu bilgisayarı da listeye ekle; ama ağdaki öğretmenlerden sonra gelsin ki
+            // otomatik seçim öğrencinin kendi bilgisayarına düşmesin.
             try
             {
                 using var localClient = new TcpClient();
                 using var localTimeout = new System.Threading.CancellationTokenSource(1500);
                 await localClient.ConnectAsync(IPAddress.Loopback, _serverPort, localTimeout.Token);
-                foundServers[IPAddress.Loopback.ToString()] = new ServerDiscoveryInfo
+                result.Add(new ServerDiscoveryInfo
                 {
                     Name = Environment.MachineName + " (Bu bilgisayar)",
                     IpAddress = IPAddress.Loopback.ToString(),
                     Port = _serverPort
-                };
+                });
             }
             catch (Exception ex)
             {
                 Console.WriteLine($">>> YEREL SUNUCU KONTROLÜ BAŞARISIZ: {ex.Message} <<<");
             }
 
-            return foundServers.Values.OrderBy(x => x.Name).ToList();
+            return result;
         }
 
         private static async Task HandleClientAsync(TcpClient client)
@@ -246,6 +309,9 @@ namespace App.Services
                     if (int.TryParse(packet.Data, out int examId))
                     {
                         var questions = _examService.GetQuestionsForExam(examId);
+                        // Doğru cevaplar öğrenci bilgisayarına gönderilmez; puanlama sunucuda yapılır.
+                        foreach (var question in questions)
+                            question.CorrectAnswer = string.Empty;
                         return JsonSerializer.Serialize(questions);
                     }
                     return "[]";
@@ -273,29 +339,139 @@ namespace App.Services
                     var publishedExam = _examService.GetAllExams().FirstOrDefault(x => x.Id == codeRequest.ExamId && x.Status == "Published");
                     if (publishedExam == null) return JsonSerializer.Serialize(new CodeExecutionResponse { ErrorMessage = "Sınav aktif değil." });
                     codeRequest.StudentName = string.IsNullOrWhiteSpace(codeRequest.StudentName) ? "Bilinmeyen Öğrenci" : codeRequest.StudentName;
-                    if (!_examService.HasActiveAttempt(codeRequest.ExamId, codeRequest.StudentName))
+                    var codeAttempt = _examService.GetAttempt(codeRequest.ExamId, codeRequest.StudentName);
+                    if (codeAttempt == null || codeAttempt.Value.Status != "Started")
                         return JsonSerializer.Serialize(new CodeExecutionResponse { ErrorMessage = "Bu sınav için aktif katılım kaydınız bulunamadı." });
+                    if (!IsWithinExamTime(publishedExam, codeAttempt.Value.StartedAt))
+                        return JsonSerializer.Serialize(new CodeExecutionResponse { ErrorMessage = "Sınav süreniz doldu; kod artık değerlendirilemez." });
                     var evaluation = _codeExecutionService.ExecuteAndEvaluateAsync(codeRequest).GetAwaiter().GetResult();
                     return JsonSerializer.Serialize(evaluation);
                 }
 
                 case "SUBMIT_RESULT":
-                    var result = JsonSerializer.Deserialize<ExamResult>(packet.Data);
-                    if (result != null)
-                    {
-                        _examService.SaveExamResult(result);
-                        _logService.SinavGonderimKaydet(result.StudentName, $"{result.ExamTitle} -> Ağ Üzerinden Teslim", (int)result.Score);
-                        return "SUCCESS";
-                    }
-                    return "FAIL";
+                    return JsonSerializer.Serialize(HandleSubmitResult(packet.Data));
 
                 default:
                     return "UNKNOWN_COMMAND";
             }
         }
 
+        // Öğrencinin teslimini doğrular: aktif katılım ve süre kontrolü yapılır,
+        // puan öğrencinin gönderdiği değerle değil sunucudaki doğru cevaplarla hesaplanır.
+        private static SubmitResultResponse HandleSubmitResult(string? data)
+        {
+            ExamResult? submitted;
+            try
+            {
+                submitted = JsonSerializer.Deserialize<ExamResult>(data ?? string.Empty);
+            }
+            catch (JsonException)
+            {
+                submitted = null;
+            }
+            if (submitted == null || submitted.ExamId <= 0 || string.IsNullOrWhiteSpace(submitted.StudentName))
+                return new SubmitResultResponse { Status = "INVALID_REQUEST", Message = "Teslim bilgisi okunamadı." };
+
+            string studentName = submitted.StudentName.Trim();
+            var exam = _examService.GetAllExams().FirstOrDefault(x => x.Id == submitted.ExamId);
+            if (exam == null)
+                return new SubmitResultResponse { Status = "EXAM_NOT_AVAILABLE", Message = "Sınav bulunamadı." };
+
+            var attempt = _examService.GetAttempt(exam.Id, studentName);
+            if (attempt == null)
+                return new SubmitResultResponse { Status = "NO_ACTIVE_ATTEMPT", Message = "Bu sınav için katılım kaydınız bulunamadı." };
+
+            if (attempt.Value.Status == "Submitted")
+                return new SubmitResultResponse { Status = "SUCCESS", Message = "Sınav zaten teslim edilmiş.", Result = GetSavedResult(exam.Id, studentName) };
+
+            if (attempt.Value.Status != "Started")
+                return new SubmitResultResponse { Status = "TIME_EXPIRED", Message = "Sınav süreniz dolduğu için teslim kabul edilmedi." };
+
+            if (!IsWithinExamTime(exam, attempt.Value.StartedAt))
+            {
+                _examService.MarkAttemptExpired(exam.Id, studentName);
+                _logService.SinavGonderimKaydet(studentName, $"{exam.Title} -> Süre dolduktan sonra teslim denemesi REDDEDİLDİ", 0);
+                return new SubmitResultResponse { Status = "TIME_EXPIRED", Message = "Sınav süreniz dolduğu için teslim kabul edilmedi." };
+            }
+
+            var graded = _gradingService.Grade(exam, studentName, submitted.Answers, attempt.Value.StartedAt);
+            _examService.SaveExamResult(graded);
+            _logService.SinavGonderimKaydet(studentName, $"{exam.Title} -> Ağ Üzerinden Teslim", (int)graded.Score);
+            return new SubmitResultResponse { Status = "SUCCESS", Result = graded };
+        }
+
+        private static ExamResult? GetSavedResult(int examId, string studentName)
+        {
+            return _examService.GetResultsByStudent(studentName).FirstOrDefault(x => x.ExamId == examId);
+        }
+
+        private sealed record LocalIPv4Interface(IPAddress Address, IPAddress? Broadcast, bool HasGateway, bool IsVirtual);
+
+        // Bu bilgisayarın açık, gerçek IPv4 ağ kartlarını döndürür.
+        private static List<LocalIPv4Interface> GetLocalIPv4Interfaces()
+        {
+            var list = new List<LocalIPv4Interface>();
+            try
+            {
+                foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (nic.OperationalStatus != OperationalStatus.Up ||
+                        nic.NetworkInterfaceType == NetworkInterfaceType.Loopback ||
+                        nic.NetworkInterfaceType == NetworkInterfaceType.Tunnel)
+                        continue;
+
+                    IPInterfaceProperties props = nic.GetIPProperties();
+                    bool hasGateway = props.GatewayAddresses.Any(g =>
+                        g.Address.AddressFamily == AddressFamily.InterNetwork &&
+                        !g.Address.Equals(IPAddress.Any));
+
+                    string description = (nic.Name + " " + nic.Description).ToLowerInvariant();
+                    bool isVirtual = description.Contains("virtual") || description.Contains("vethernet") ||
+                                     description.Contains("docker") || description.Contains("vmware") ||
+                                     description.Contains("hyper-v") || description.Contains("wsl") ||
+                                     description.Contains("vbox");
+
+                    foreach (var unicast in props.UnicastAddresses)
+                    {
+                        if (unicast.Address.AddressFamily != AddressFamily.InterNetwork ||
+                            IPAddress.IsLoopback(unicast.Address))
+                            continue;
+
+                        IPAddress? broadcast = null;
+                        IPAddress? mask = unicast.IPv4Mask;
+                        if (mask != null && !mask.Equals(IPAddress.Any))
+                        {
+                            byte[] ip = unicast.Address.GetAddressBytes();
+                            byte[] m = mask.GetAddressBytes();
+                            byte[] b = new byte[4];
+                            for (int i = 0; i < 4; i++)
+                                b[i] = (byte)(ip[i] | ~m[i]);
+                            broadcast = new IPAddress(b);
+                        }
+
+                        list.Add(new LocalIPv4Interface(unicast.Address, broadcast, hasGateway, isVirtual));
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($">>> AĞ KARTI LİSTELEME HATASI: {ex.Message} <<<");
+            }
+            return list;
+        }
+
+        // Öğretmen ekranında gösterilen LAN IP'si: önce varsayılan ağ geçidi olan
+        // gerçek ağ kartı seçilir, sanal kartlar (Docker, Hyper-V vb.) en sona kalır.
         public static string GetLocalIPAddress()
         {
+            var best = GetLocalIPv4Interfaces()
+                .Where(x => !x.Address.ToString().StartsWith("169.254."))
+                .OrderByDescending(x => x.HasGateway)
+                .ThenBy(x => x.IsVirtual)
+                .FirstOrDefault();
+            if (best != null)
+                return best.Address.ToString();
+
             try
             {
                 var host = Dns.GetHostEntry(Dns.GetHostName());

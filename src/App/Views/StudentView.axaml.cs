@@ -61,7 +61,23 @@ namespace App.Views
         {
             ActiveExamsListBox.ItemsSource = null;
             TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
-            TxtStudentStatus.Text = "Öğretmen sunucusunu bulmak için 'Sunucuları Tara' düğmesine basın.";
+            TxtStudentStatus.Text = "Öğretmen sunucusunu bulmak için 'Sunucuları Tara' düğmesine basın veya öğretmenin IP adresini yazıp 'Bağlan'a basın.";
+        }
+
+        // Tarama öğretmeni bulamazsa (ör. ağ broadcast'i engelliyorsa) IP elle girilir.
+        private void OnConnectManualClick(object? sender, RoutedEventArgs e)
+        {
+            string ip = TxtServerIpInput?.Text?.Trim() ?? string.Empty;
+            if (!System.Net.IPAddress.TryParse(ip, out _))
+            {
+                TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
+                TxtStudentStatus.Text = "Geçerli bir IP adresi yazın (ör. 192.168.1.25). Öğretmen ekranının üstünde 'LAN IP' olarak görünür.";
+                return;
+            }
+
+            CmbTeacherServers.SelectedItem = null;
+            _selectedServerPort = 5000;
+            LoadPublishedExams();
         }
 
         private void OnTeacherServerSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -88,9 +104,8 @@ namespace App.Views
 
                 if (_discoveredServers.Count == 0)
                 {
-                    TxtServerIpInput.Text = string.Empty;
                     TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Orange;
-                    TxtStudentStatus.Text = "Öğretmen sunucusu bulunamadı. Öğretmen uygulamasının açık ve iki bilgisayarın aynı yerel ağda olduğundan emin olun.";
+                    TxtStudentStatus.Text = "Öğretmen sunucusu bulunamadı. Öğretmen hesabıyla giriş yapıldığından ve iki bilgisayarın aynı ağda olduğundan emin olun. Olmazsa öğretmenin IP adresini yazıp 'Bağlan'a basın.";
                     return;
                 }
 
@@ -99,7 +114,6 @@ namespace App.Views
             }
             catch (Exception ex)
             {
-                TxtServerIpInput.Text = string.Empty;
                 TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
                 TxtStudentStatus.Text = $"Sunucu araması başarısız: {ex.Message}";
             }
@@ -513,113 +527,80 @@ namespace App.Views
                 if (!codingQuestion.CodeWasRun || codingQuestion.LastRunSourceCode != codingQuestion.StudentCode)
                     await RunCodeForQuestionAsync(codingQuestion, showStatus: false);
             }
-            int correctCount = 0;
-            int totalQuestions = _currentQuestions.Count;
-            var detailsList = new List<string>();
+            // Öğrenci bilgisayarında doğru cevap yoktur; yalnızca cevaplar gönderilir.
+            // Puan, doğru sayısı ve süre öğretmen bilgisayarında (sunucuda) hesaplanır.
             var answerRecords = new List<StudentAnswerRecord>();
-
             for (int i = 0; i < _currentQuestions.Count; i++)
             {
                 var question = _currentQuestions[i];
-                string studentAnswer = question.IsCoding ? question.StudentCode : (question.StudentAnswer?.Trim() ?? "");
-                bool isCorrect = false;
-
-                if (question.IsCoding)
+                answerRecords.Add(new StudentAnswerRecord
                 {
-                    isCorrect = question.CodeTotalCount > 0 && question.CodePointsEarned >= question.Points - 0.01;
-                    if (isCorrect) correctCount++;
-                    detailsList.Add($"{i + 1}. Soru (C): Test {question.CodePassedCount}/{question.CodeTotalCount}, kod puanı {question.CodePointsEarned:F2}/{question.Points:F2}");
-                }
-                else if (question.QuestionType == "Classic")
-                {
-                    if (!string.IsNullOrEmpty(studentAnswer))
-                    {
-                        string expected = question.CorrectAnswer.Trim();
-
-                        bool exactMatch = studentAnswer.Equals(expected, StringComparison.OrdinalIgnoreCase);
-
-                        string cleanStudent = studentAnswer.Replace(" ", "");
-                        string cleanExpected = expected.Replace(" ", "");
-                        bool noSpaceMatch = cleanStudent.Equals(cleanExpected, StringComparison.OrdinalIgnoreCase);
-
-                        bool containsMatch = studentAnswer.Contains(expected, StringComparison.OrdinalIgnoreCase) ||
-                                             expected.Contains(studentAnswer, StringComparison.OrdinalIgnoreCase);
-
-                        if (exactMatch || noSpaceMatch || containsMatch)
-                        {
-                            correctCount++;
-                            isCorrect = true;
-                        }
-                    }
-                    detailsList.Add($"{i + 1}. Soru (Klasik): \"{studentAnswer}\" [{(isCorrect ? "Doğru" : "Yanlış")}]");
-                }
-                else
-                {
-                    if (!string.IsNullOrEmpty(studentAnswer) &&
-                        studentAnswer.Equals(question.CorrectAnswer.Trim(), StringComparison.OrdinalIgnoreCase))
-                    {
-                        correctCount++;
-                        isCorrect = true;
-                    }
-                    detailsList.Add($"{i + 1}. Soru (Test): Seçilen [{studentAnswer}] [{(isCorrect ? "Doğru" : "Yanlış")}]");
-                }
-                string recordedAnswer = question.IsCoding
-                    ? $"C kodu gönderildi • Test: {question.CodePassedCount}/{question.CodeTotalCount} • Puan: {question.CodePointsEarned:F2}/{question.Points:F2}"
-                    : studentAnswer;
-                answerRecords.Add(new StudentAnswerRecord { QuestionId = question.Id, QuestionNumber = i + 1, AnswerText = recordedAnswer, IsCorrect = isCorrect, QuestionType = question.QuestionType });
+                    QuestionId = question.Id,
+                    QuestionNumber = i + 1,
+                    // Kodlama sorusunda kodun kendisi gönderilir; sunucu bu kodun çalıştırma sonucunu bulup puanlar.
+                    AnswerText = question.IsCoding ? (question.StudentCode ?? string.Empty) : (question.StudentAnswer?.Trim() ?? string.Empty),
+                    QuestionType = question.QuestionType
+                });
             }
 
-            if (answerRecords.Count == 0)
-            {
-                for (int i = 0; i < _currentQuestions.Count; i++)
-                {
-                    var q = _currentQuestions[i];
-                    string answer = q.StudentAnswer?.Trim() ?? string.Empty;
-                    bool correct = !string.IsNullOrWhiteSpace(answer) && answer.Equals(q.CorrectAnswer?.Trim(), StringComparison.OrdinalIgnoreCase);
-                    answerRecords.Add(new StudentAnswerRecord { QuestionId = q.Id, QuestionNumber = i + 1, AnswerText = answer, IsCorrect = correct, QuestionType = q.QuestionType });
-                }
-            }
-            string allDetails = string.Join(" | ", detailsList);
-            double totalPoints = _currentQuestions.Sum(q => Math.Max(0, q.Points));
-            double earnedPoints = _currentQuestions.Sum(q => q.IsCoding
-                ? Math.Clamp(q.CodePointsEarned, 0, Math.Max(0, q.Points))
-                : (answerRecords.Any(a => a.QuestionId == q.Id && a.IsCorrect) ? Math.Max(0, q.Points) : 0));
-            double score = totalPoints <= 0 ? 0 : earnedPoints * 100.0 / totalPoints;
             string studentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci";
-
-            var result = new ExamResult
+            var submission = new ExamResult
             {
                 ExamId = _currentExam.Id,
                 ExamTitle = _currentExam.Title,
                 StudentName = studentName,
-                Score = score,
-                CorrectCount = correctCount,
-                TotalQuestions = totalQuestions,
+                TotalQuestions = _currentQuestions.Count,
                 SubmittedAt = DateTime.Now,
-                Details = allDetails,
-                DurationSpentSeconds = Math.Max(0, (int)(DateTime.Now - _examStartedAt).TotalSeconds),
                 Answers = answerRecords
             };
 
             // 1. Önce Ağ Üzerinden Eğitmen Bilgisayarına Gönder
             string serverIp = TxtServerIpInput?.Text?.Trim() ?? "127.0.0.1";
-            string resultJson = System.Text.Json.JsonSerializer.Serialize(result);
+            string resultJson = System.Text.Json.JsonSerializer.Serialize(submission);
 
             string submitResponse = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "SUBMIT_RESULT", resultJson);
-            if (!string.Equals(submitResponse, "SUCCESS", StringComparison.OrdinalIgnoreCase))
+            SubmitResultResponse? response = null;
+            try
             {
+                response = System.Text.Json.JsonSerializer.Deserialize<SubmitResultResponse>(submitResponse);
+            }
+            catch (System.Text.Json.JsonException) { }
+
+            if (response?.Status == "TIME_EXPIRED")
+            {
+                StopTimer();
+                TakeExamPanel.IsVisible = false;
+                ExamListPanel.IsVisible = true;
                 _submissionInProgress = false;
+                _currentActivityStatus = $"Süre doldu, teslim reddedildi: {_currentExam.Title}";
+                SendHeartbeatNow();
                 TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
-                TxtStudentStatus.Text = "Teslim sunucuya iletilemedi. Bağlantıyı kontrol edip yeniden deneyin.";
+                TxtStudentStatus.Text = string.IsNullOrWhiteSpace(response.Message)
+                    ? "Sınav süreniz dolduğu için teslim kabul edilmedi."
+                    : response.Message;
+                LoadPublishedExams();
                 return;
             }
 
-            // 2. Yerel Veritabanı ve Log Dosyasına Kaydet
+            if (response?.Status != "SUCCESS" || response.Result == null)
+            {
+                _submissionInProgress = false;
+                TxtStudentStatus.Foreground = Avalonia.Media.Brushes.Red;
+                TxtStudentStatus.Text = string.IsNullOrWhiteSpace(response?.Message)
+                    ? "Teslim sunucuya iletilemedi. Bağlantıyı kontrol edip yeniden deneyin."
+                    : "Teslim kabul edilmedi: " + response!.Message;
+                return;
+            }
+
+            var result = response.Result;
+            int correctCount = result.CorrectCount;
+            int totalQuestions = result.TotalQuestions;
+            double score = result.Score;
+
+            // 2. Sunucunun hesapladığı sonucu yerel veritabanı ve log dosyasına kaydet
             _examService.SaveExamResult(result);
-            _logService.SinavGonderimKaydet(studentName, $"{_currentExam.Title} -> {allDetails}", (int)score);
+            _logService.SinavGonderimKaydet(studentName, $"{_currentExam.Title} -> {result.Details}", (int)score);
             UpdateStudentDashboardStats();
-            _currentActivityStatus = $"Teslim Etti: {_currentExam.Title} (Puan: {score:F0})";
-            SendHeartbeatNow();
             // Eğitmene sınavı teslim ettiğini canlı bildir
             _currentActivityStatus = $"Teslim Etti: {_currentExam.Title} (Puan: {score:F0})";
             SendHeartbeatNow();

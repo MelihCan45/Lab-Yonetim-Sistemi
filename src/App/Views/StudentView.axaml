@@ -77,8 +77,18 @@
                             Foreground="White"
                             Padding="10,5"
                             CornerRadius="4"/>
-                    <!-- Mevcut ağ kodlarının IP alanını kullanmaya devam etmesi için gizli tutulur. -->
-                    <TextBox x:Name="TxtServerIpInput" IsVisible="False" Text=""/>
+                    <!-- Tarama öğretmeni bulamazsa öğretmenin IP adresi elle yazılabilir. -->
+                    <TextBox x:Name="TxtServerIpInput"
+                             Width="140"
+                             Height="30"
+                             Text=""
+                             PlaceholderText="veya IP yazın"/>
+                    <Button Content="Bağlan"
+                            Click="OnConnectManualClick"
+                            Background="#3a3d41"
+                            Foreground="White"
+                            Padding="10,5"
+                            CornerRadius="4"/>
                 </StackPanel>
             </Grid>
         </Border>

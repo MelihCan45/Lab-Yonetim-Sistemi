@@ -20,8 +20,9 @@ namespace App
             // Veri tabanını ilklendir
             DatabaseHelper.InitializeDatabase();
 
-            // Sunucuyu uygulama açılır açılmaz başlat; öğrenci hesabı da yerel sunucuyu bulabilsin.
-            NetworkService.StartServer(5000);
+            // Sunucu yalnızca öğretmen girişinde (TeacherView) başlatılır.
+            // Öğrenci bilgisayarında sunucu açılırsa öğrenci, öğretmen yerine
+            // kendi bilgisayarını bulup ona bağlanıyordu.
 
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {

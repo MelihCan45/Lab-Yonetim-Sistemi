@@ -132,6 +132,10 @@ namespace App.Database
                 TryAddColumn(connection, "ExamResults", "Details", "TEXT");
                 TryAddColumn(connection, "ExamResults", "DurationSpentSeconds", "INTEGER NOT NULL DEFAULT 0");
                 TryAddColumn(connection, "ExamResults", "IsPublished", "INTEGER NOT NULL DEFAULT 0");
+                // Sunucu teslimde kod puanını kendisi hesaplasın diye her çalıştırmanın sonucu saklanır.
+                TryAddColumn(connection, "CodeSubmissions", "PointsAwarded", "REAL NOT NULL DEFAULT 0");
+                TryAddColumn(connection, "CodeSubmissions", "TestsPassed", "INTEGER NOT NULL DEFAULT 0");
+                TryAddColumn(connection, "CodeSubmissions", "TotalTests", "INTEGER NOT NULL DEFAULT 0");
                 // Önceki sürümlerde tamamlanmış sınavları da tekrar girişe kapat.
                 using (var backfill = connection.CreateCommand())
                 {

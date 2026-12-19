@@ -194,6 +194,125 @@ namespace App.Services
             return list;
         }
 
+        public Question? GetQuestionById(int id)
+        {
+            return GetAllQuestions().FirstOrDefault(q => q.Id == id);
+        }
+
+        /// <summary>
+        /// Çoktan seçmeli veya klasik bir soruyu günceller. Soru türü değiştirilmez.
+        /// </summary>
+        public bool UpdateQuestion(Question question)
+        {
+            if (question == null) throw new ArgumentNullException(nameof(question));
+
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+                UPDATE Questions
+                SET QuestionText=$text, Category=$category, OptionA=$optA, OptionB=$optB,
+                    OptionC=$optC, OptionD=$optD, CorrectAnswer=$correct, Points=$points
+                WHERE Id=$id AND QuestionType <> 'Coding';";
+            command.Parameters.AddWithValue("$text", question.QuestionText.Trim());
+            command.Parameters.AddWithValue("$category", question.Category?.Trim() ?? string.Empty);
+            command.Parameters.AddWithValue("$optA", question.OptionA ?? string.Empty);
+            command.Parameters.AddWithValue("$optB", question.OptionB ?? string.Empty);
+            command.Parameters.AddWithValue("$optC", question.OptionC ?? string.Empty);
+            command.Parameters.AddWithValue("$optD", question.OptionD ?? string.Empty);
+            command.Parameters.AddWithValue("$correct", question.CorrectAnswer ?? string.Empty);
+            command.Parameters.AddWithValue("$points", question.Points);
+            command.Parameters.AddWithValue("$id", question.Id);
+            return command.ExecuteNonQuery() > 0;
+        }
+
+        /// <summary>
+        /// C kodlama sorusunu, ayarlarını ve test caselerini tek transaction içinde günceller.
+        /// Eski test caseleri silinip yenileri yazılır; bir adım başarısız olursa hiçbir şey değişmez.
+        /// </summary>
+        public bool UpdateCodingQuestion(Question question, CodingQuestionSettings settings, List<CodingTestCase> testCases)
+        {
+            if (question == null) throw new ArgumentNullException(nameof(question));
+            if (settings == null) throw new ArgumentNullException(nameof(settings));
+            if (testCases == null || testCases.Count == 0)
+                throw new ArgumentException("En az bir test senaryosu tanımlanmalıdır.", nameof(testCases));
+
+            using var connection = DatabaseHelper.GetConnection();
+            using var transaction = connection.BeginTransaction();
+            try
+            {
+                using (var questionCommand = connection.CreateCommand())
+                {
+                    questionCommand.Transaction = transaction;
+                    questionCommand.CommandText = @"
+                        UPDATE Questions SET QuestionText=$text, Category=$category, Points=$points
+                        WHERE Id=$id AND QuestionType='Coding';";
+                    questionCommand.Parameters.AddWithValue("$text", question.QuestionText.Trim());
+                    questionCommand.Parameters.AddWithValue("$category", question.Category?.Trim() ?? string.Empty);
+                    questionCommand.Parameters.AddWithValue("$points", question.Points);
+                    questionCommand.Parameters.AddWithValue("$id", question.Id);
+                    if (questionCommand.ExecuteNonQuery() == 0)
+                    {
+                        transaction.Rollback();
+                        return false;
+                    }
+                }
+
+                using (var settingsCommand = connection.CreateCommand())
+                {
+                    settingsCommand.Transaction = transaction;
+                    settingsCommand.CommandText = @"
+                        INSERT INTO CodingQuestionSettings
+                        (QuestionId, ExpectedTimeComplexity, ExpectedSpaceComplexity, TimeLimitSeconds, MemoryLimitMb, TestCaseWeight, ComplexityWeight)
+                        VALUES ($id, $time, $space, $timeLimit, $memoryLimit, $testWeight, $complexityWeight)
+                        ON CONFLICT(QuestionId) DO UPDATE SET
+                            ExpectedTimeComplexity=excluded.ExpectedTimeComplexity,
+                            ExpectedSpaceComplexity=excluded.ExpectedSpaceComplexity,
+                            TimeLimitSeconds=excluded.TimeLimitSeconds,
+                            MemoryLimitMb=excluded.MemoryLimitMb,
+                            TestCaseWeight=excluded.TestCaseWeight,
+                            ComplexityWeight=excluded.ComplexityWeight;";
+                    settingsCommand.Parameters.AddWithValue("$id", question.Id);
+                    settingsCommand.Parameters.AddWithValue("$time", settings.ExpectedTimeComplexity);
+                    settingsCommand.Parameters.AddWithValue("$space", settings.ExpectedSpaceComplexity);
+                    settingsCommand.Parameters.AddWithValue("$timeLimit", settings.TimeLimitSeconds);
+                    settingsCommand.Parameters.AddWithValue("$memoryLimit", settings.MemoryLimitMb);
+                    settingsCommand.Parameters.AddWithValue("$testWeight", settings.TestCaseWeight);
+                    settingsCommand.Parameters.AddWithValue("$complexityWeight", settings.ComplexityWeight);
+                    settingsCommand.ExecuteNonQuery();
+                }
+
+                using (var deleteCommand = connection.CreateCommand())
+                {
+                    deleteCommand.Transaction = transaction;
+                    deleteCommand.CommandText = "DELETE FROM CodingTestCases WHERE QuestionId=$id;";
+                    deleteCommand.Parameters.AddWithValue("$id", question.Id);
+                    deleteCommand.ExecuteNonQuery();
+                }
+
+                foreach (var testCase in testCases)
+                {
+                    using var testCommand = connection.CreateCommand();
+                    testCommand.Transaction = transaction;
+                    testCommand.CommandText = @"
+                        INSERT INTO CodingTestCases (QuestionId, Input, ExpectedOutput, IsHidden)
+                        VALUES ($questionId, $input, $output, $hidden);";
+                    testCommand.Parameters.AddWithValue("$questionId", question.Id);
+                    testCommand.Parameters.AddWithValue("$input", testCase.Input);
+                    testCommand.Parameters.AddWithValue("$output", testCase.ExpectedOutput);
+                    testCommand.Parameters.AddWithValue("$hidden", testCase.IsHidden ? 1 : 0);
+                    testCommand.ExecuteNonQuery();
+                }
+
+                transaction.Commit();
+                return true;
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
+        }
+
         public bool DeleteQuestion(int id)
         {
             using var connection = DatabaseHelper.GetConnection();

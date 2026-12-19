@@ -321,8 +321,11 @@ int main(void) {
         {
             using var insert = connection.CreateCommand();
             insert.Transaction = transaction;
-            insert.CommandText = @"INSERT INTO CodeSubmissions (ExamId, QuestionId, StudentName, SourceCode, CompileStatus)
-                VALUES ($exam, $question, $student, $code, $status); SELECT last_insert_rowid();";
+            insert.CommandText = @"INSERT INTO CodeSubmissions (ExamId, QuestionId, StudentName, SourceCode, CompileStatus, PointsAwarded, TestsPassed, TotalTests)
+                VALUES ($exam, $question, $student, $code, $status, $points, $passed, $total); SELECT last_insert_rowid();";
+            insert.Parameters.AddWithValue("$points", response.Compiled ? response.PointsAwarded : 0);
+            insert.Parameters.AddWithValue("$passed", response.TestsPassed);
+            insert.Parameters.AddWithValue("$total", response.TotalTests);
             insert.Parameters.AddWithValue("$exam", request.ExamId);
             insert.Parameters.AddWithValue("$question", request.QuestionId);
             insert.Parameters.AddWithValue("$student", request.StudentName);
