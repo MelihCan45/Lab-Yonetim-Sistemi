@@ -61,7 +61,7 @@ namespace App.Views
             _reportingService = new ReportingService();
             _reportingService.EnsureAnalysisTables();
 
-            // Sunucu uygulama açılışında başlatılır; burada tekrar çağrılması güvenlidir.
+            // Öğretmen girişinde sunucu başlar, çıkışta (OnLogoutClick) durdurulur.
             NetworkService.StartServer(5000);
             string localIp = NetworkService.GetLocalIPAddress();
             TxtServerIp.Text = $"Sunucu Aktif (LAN IP: {localIp}:5000)";
@@ -901,6 +901,9 @@ namespace App.Views
 
         private void OnLogoutClick(object? sender, RoutedEventArgs e)
         {
+            _activeStudentsTimer.Stop();
+            NetworkService.StopServer();
+
             if (TopLevel.GetTopLevel(this) is MainWindow mainWindow)
             {
                 mainWindow.ShowLogin();

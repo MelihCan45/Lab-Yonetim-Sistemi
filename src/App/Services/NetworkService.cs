@@ -95,6 +95,21 @@ namespace App.Services
             }
         }
 
+        // Öğretmen oturumu kapatılınca sunucu da kapanır; böylece aynı bilgisayarda
+        // öğrenci olarak giriş yapıldığında bu bilgisayar öğretmen sunucusu gibi görünmez.
+        public static void StopServer()
+        {
+            if (!_isServerRunning) return;
+
+            _isServerRunning = false;
+            try { _listener?.Stop(); } catch { }
+            try { _discoveryListener?.Close(); } catch { }
+            _listener = null;
+            _discoveryListener = null;
+            _activeStudents.Clear();
+            Console.WriteLine(">>> TCP SUNUCU DURDURULDU <<<");
+        }
+
         private static async Task ListenClientsAsync()
         {
             while (_isServerRunning && _listener != null)
@@ -234,14 +249,12 @@ namespace App.Services
 
             var result = foundServers.Values.OrderBy(x => x.Name).ToList();
 
-            // Aynı bilgisayarda öğretmen oturumu açıksa (ör. tek bilgisayarda deneme)
+            // Aynı bilgisayarda öğretmen oturumu gerçekten açıksa (ör. tek bilgisayarda deneme)
             // bu bilgisayarı da listeye ekle; ama ağdaki öğretmenlerden sonra gelsin ki
             // otomatik seçim öğrencinin kendi bilgisayarına düşmesin.
-            try
+            // Portun açık olması yetmez: sunucunun PING isteğine doğru cevap vermesi gerekir.
+            if (await IsLocalTeacherServerRunningAsync())
             {
-                using var localClient = new TcpClient();
-                using var localTimeout = new System.Threading.CancellationTokenSource(1500);
-                await localClient.ConnectAsync(IPAddress.Loopback, _serverPort, localTimeout.Token);
                 result.Add(new ServerDiscoveryInfo
                 {
                     Name = Environment.MachineName + " (Bu bilgisayar)",
@@ -249,12 +262,33 @@ namespace App.Services
                     Port = _serverPort
                 });
             }
+
+            return result;
+        }
+
+        // Bu bilgisayarda çalışan bir öğretmen sunucusu var mı? (Bağlanıp PING gönderir.)
+        private static async Task<bool> IsLocalTeacherServerRunningAsync()
+        {
+            try
+            {
+                using var localClient = new TcpClient();
+                using var localTimeout = new System.Threading.CancellationTokenSource(1500);
+                await localClient.ConnectAsync(IPAddress.Loopback, _serverPort, localTimeout.Token);
+
+                using NetworkStream stream = localClient.GetStream();
+                using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+
+                string request = JsonSerializer.Serialize(new NetworkPacket { Command = "PING" });
+                await writer.WriteLineAsync(request.AsMemory(), localTimeout.Token);
+                string? response = await reader.ReadLineAsync(localTimeout.Token);
+                return string.Equals(response, "PONG", StringComparison.Ordinal);
+            }
             catch (Exception ex)
             {
                 Console.WriteLine($">>> YEREL SUNUCU KONTROLÜ BAŞARISIZ: {ex.Message} <<<");
+                return false;
             }
-
-            return result;
         }
 
         private static async Task HandleClientAsync(TcpClient client)
@@ -300,6 +334,9 @@ namespace App.Services
                         LastSeen = DateTime.Now
                     };
                     return "OK";
+
+                case "PING":
+                    return "PONG";
 
                 case "GET_EXAMS":
                     var exams = _examService.GetAllExams();
