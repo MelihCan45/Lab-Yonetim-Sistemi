@@ -33,7 +33,7 @@ namespace App.Views
                     if (user.Role == "Teacher")
                     {
                         Console.WriteLine(">>> TeacherView yükleniyor...");
-                        Content = new TeacherView();
+                        Content = new TeacherView(user);
                     }
                     else if (user.Role == "Student")
                     {

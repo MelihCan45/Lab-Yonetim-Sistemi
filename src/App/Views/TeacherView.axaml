@@ -1046,6 +1046,21 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+
+                <Border Background="#8C141A33" BorderBrush="#2E3760" BorderThickness="1" CornerRadius="10" Padding="16">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Şifremi Değiştir" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                        <TextBlock Text="Varsayılan 123456 parolasını ilk girişte değiştirmeniz önerilir." Foreground="#FDBA74" FontSize="12" TextWrapping="Wrap"/>
+                        <TextBlock Text="Mevcut parola:" Foreground="White"/>
+                        <TextBox x:Name="TxtCurrentPassword" PasswordChar="•" Background="#B31D2545" Foreground="White" BorderBrush="#3A4570" BorderThickness="1"/>
+                        <TextBlock Text="Yeni parola (en az 6 karakter):" Foreground="White"/>
+                        <TextBox x:Name="TxtNewPassword" PasswordChar="•" Background="#B31D2545" Foreground="White" BorderBrush="#3A4570" BorderThickness="1"/>
+                        <TextBlock Text="Yeni parola (tekrar):" Foreground="White"/>
+                        <TextBox x:Name="TxtNewPasswordRepeat" PasswordChar="•" Background="#B31D2545" Foreground="White" BorderBrush="#3A4570" BorderThickness="1"/>
+                        <TextBlock x:Name="TxtPasswordStatus" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                        <Button Content="Şifreyi Değiştir" Click="OnChangePasswordClicked" Background="#6366F1" Foreground="White" Padding="14,8"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
 

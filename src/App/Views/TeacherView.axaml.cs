@@ -44,6 +44,14 @@ namespace App.Views
         private static readonly IBrush ActiveBrush = Brush.Parse("#6366F1");
         private static readonly IBrush PassiveBrush = Brush.Parse("#14FFFFFF");
 
+        // Giriş yapan öğretmen (şifre değiştirme için). Tasarım önizlemesinde null olabilir.
+        private readonly User? _currentUser;
+
+        public TeacherView(User? currentUser) : this()
+        {
+            _currentUser = currentUser;
+        }
+
         public TeacherView()
         {
             InitializeComponent();
@@ -123,6 +131,8 @@ namespace App.Views
             if (screen == Screen.Teachers)
             {
                 TxtTeacherStatus.Text = string.Empty;
+                TxtPasswordStatus.Text = _currentUser == null ? string.Empty : $"Giriş yapan: {_currentUser.FullName} ({_currentUser.Username})";
+                TxtPasswordStatus.Foreground = Brush.Parse("#94A3B8");
                 LoadTeachers();
             }
             else if (screen == Screen.Results)
@@ -1063,6 +1073,40 @@ namespace App.Views
             {
                 TxtTeacherStatus.Foreground = Brush.Parse("#FB7185");
                 TxtTeacherStatus.Text = "Hesap oluşturulamadı: " + ex.Message;
+            }
+        }
+
+        private void OnChangePasswordClicked(object? sender, RoutedEventArgs e)
+        {
+            if (_currentUser == null)
+            {
+                TxtPasswordStatus.Foreground = Brush.Parse("#FB7185");
+                TxtPasswordStatus.Text = "Oturum bilgisi bulunamadı; çıkış yapıp tekrar giriş yapın.";
+                return;
+            }
+            string newPassword = TxtNewPassword.Text ?? string.Empty;
+            if (newPassword != (TxtNewPasswordRepeat.Text ?? string.Empty))
+            {
+                TxtPasswordStatus.Foreground = Brush.Parse("#FB7185");
+                TxtPasswordStatus.Text = "Yeni parolalar birbiriyle aynı değil.";
+                return;
+            }
+            try
+            {
+                string? error = new AuthService().ChangePassword(_currentUser.Username, TxtCurrentPassword.Text ?? string.Empty, newPassword);
+                TxtPasswordStatus.Foreground = Brush.Parse(error == null ? "#5EEAD4" : "#FB7185");
+                TxtPasswordStatus.Text = error ?? "Parolanız değiştirildi. Bir sonraki girişte yeni parolayı kullanın.";
+                if (error == null)
+                {
+                    TxtCurrentPassword.Text = string.Empty;
+                    TxtNewPassword.Text = string.Empty;
+                    TxtNewPasswordRepeat.Text = string.Empty;
+                }
+            }
+            catch (Exception ex)
+            {
+                TxtPasswordStatus.Foreground = Brush.Parse("#FB7185");
+                TxtPasswordStatus.Text = "Parola değiştirilemedi: " + ex.Message;
             }
         }
 

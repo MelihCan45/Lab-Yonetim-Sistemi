@@ -78,6 +78,23 @@ namespace App.Services
             }
         }
 
+        /// <summary>Kullanıcının parolasını, mevcut parolası doğruysa değiştirir. Hata varsa açıklamasını, başarılıysa null döndürür.</summary>
+        public string? ChangePassword(string username, string currentPassword, string newPassword)
+        {
+            newPassword ??= string.Empty;
+            if (newPassword.Length < 6) return "Yeni parola en az 6 karakter olmalıdır.";
+            if (newPassword == currentPassword) return "Yeni parola mevcut paroladan farklı olmalıdır.";
+            var user = Authenticate(username ?? string.Empty, currentPassword ?? string.Empty);
+            if (user == null) return "Mevcut parola hatalı.";
+
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE Users SET Password = $hash WHERE Id = $id;";
+            command.Parameters.AddWithValue("$hash", PasswordHasher.Hash(newPassword));
+            command.Parameters.AddWithValue("$id", user.Id);
+            return command.ExecuteNonQuery() > 0 ? null : "Kullanıcı bulunamadı.";
+        }
+
         /// <summary>Belirtilen roldeki kullanıcıları ada göre sıralı getirir (parolalar dönmez).</summary>
         public System.Collections.Generic.List<User> GetUsersByRole(string role)
         {

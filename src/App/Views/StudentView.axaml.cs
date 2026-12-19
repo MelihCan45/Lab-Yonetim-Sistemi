@@ -473,6 +473,7 @@ namespace App.Views
             BtnTabActiveExams.IsEnabled = !inExam;
             BtnTabMyExams.IsEnabled = !inExam;
             BtnTabPastExams.IsEnabled = !inExam;
+            BtnTabAccount.IsEnabled = !inExam;
             CmbTeacherServers.IsEnabled = !inExam;
             BtnDiscoverServers.IsEnabled = !inExam;
             TxtServerIpInput.IsEnabled = !inExam;
@@ -686,10 +687,54 @@ namespace App.Views
             BtnTabActiveExams.Background = Avalonia.Media.Brush.Parse(activeTab == "active" ? "#6366F1" : "#14FFFFFF");
             BtnTabMyExams.Background = Avalonia.Media.Brush.Parse(activeTab == "mine" ? "#6366F1" : "#14FFFFFF");
             BtnTabPastExams.Background = Avalonia.Media.Brush.Parse(activeTab == "results" ? "#6366F1" : "#14FFFFFF");
+            BtnTabAccount.Background = Avalonia.Media.Brush.Parse(activeTab == "account" ? "#6366F1" : "#14FFFFFF");
+            AccountPanel.IsVisible = activeTab == "account";
             ExamListPanel.IsVisible = activeTab == "active";
             MyExamsPanel.IsVisible = activeTab == "mine";
             PastExamsPanel.IsVisible = activeTab == "results";
             TakeExamPanel.IsVisible = false;
+        }
+
+        private void OnAccountTabClick(object? sender, RoutedEventArgs e)
+        {
+            SetStudentTab("account");
+            TxtPasswordStatus.Foreground = Avalonia.Media.Brush.Parse("#94A3B8");
+            TxtPasswordStatus.Text = _currentUser == null ? string.Empty : $"Giriş yapan: {_currentUser.FullName} ({_currentUser.Username})";
+        }
+
+        private void OnChangePasswordClicked(object? sender, RoutedEventArgs e)
+        {
+            var errorBrush = Avalonia.Media.Brush.Parse("#FB7185");
+            if (_currentUser == null)
+            {
+                TxtPasswordStatus.Foreground = errorBrush;
+                TxtPasswordStatus.Text = "Oturum bilgisi bulunamadı; çıkış yapıp tekrar giriş yapın.";
+                return;
+            }
+            string newPassword = TxtNewPassword.Text ?? string.Empty;
+            if (newPassword != (TxtNewPasswordRepeat.Text ?? string.Empty))
+            {
+                TxtPasswordStatus.Foreground = errorBrush;
+                TxtPasswordStatus.Text = "Yeni parolalar birbiriyle aynı değil.";
+                return;
+            }
+            try
+            {
+                string? error = new AuthService().ChangePassword(_currentUser.Username, TxtCurrentPassword.Text ?? string.Empty, newPassword);
+                TxtPasswordStatus.Foreground = error == null ? Avalonia.Media.Brush.Parse("#5EEAD4") : errorBrush;
+                TxtPasswordStatus.Text = error ?? "Parolan değiştirildi. Bir sonraki girişte yeni parolayı kullan.";
+                if (error == null)
+                {
+                    TxtCurrentPassword.Text = string.Empty;
+                    TxtNewPassword.Text = string.Empty;
+                    TxtNewPasswordRepeat.Text = string.Empty;
+                }
+            }
+            catch (Exception ex)
+            {
+                TxtPasswordStatus.Foreground = errorBrush;
+                TxtPasswordStatus.Text = "Parola değiştirilemedi: " + ex.Message;
+            }
         }
 
         private void OnActiveExamsTabClick(object? sender, RoutedEventArgs e)

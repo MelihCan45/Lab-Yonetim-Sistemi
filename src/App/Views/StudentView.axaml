@@ -75,6 +75,14 @@
                             <TextBlock Text="Sınav Sonuçlarım"/>
                         </StackPanel>
                     </Button>
+                    <Button x:Name="BtnTabAccount"
+                            Click="OnAccountTabClick"
+                            Background="#14FFFFFF">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource IconLock}"/>
+                            <TextBlock Text="Hesabım"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <!-- ÖĞRETMEN SUNUCUSU SEÇİMİ -->
@@ -205,6 +213,24 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+            </StackPanel>
+
+            <!-- 4. HESABIM: ŞİFRE DEĞİŞTİRME -->
+            <StackPanel x:Name="AccountPanel" Classes="page" Spacing="12" IsVisible="False">
+                <TextBlock Text="Hesabım" Foreground="{StaticResource LabTitleGradient}" FontSize="25" FontWeight="ExtraBold"/>
+                <Border Background="#8C141A33" BorderBrush="#2E3760" BorderThickness="1" CornerRadius="10" Padding="16" MaxWidth="520" HorizontalAlignment="Left">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Şifremi Değiştir" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                        <TextBlock Text="Mevcut parola:" Foreground="White"/>
+                        <TextBox x:Name="TxtCurrentPassword" PasswordChar="•"/>
+                        <TextBlock Text="Yeni parola (en az 6 karakter):" Foreground="White"/>
+                        <TextBox x:Name="TxtNewPassword" PasswordChar="•"/>
+                        <TextBlock Text="Yeni parola (tekrar):" Foreground="White"/>
+                        <TextBox x:Name="TxtNewPasswordRepeat" PasswordChar="•"/>
+                        <TextBlock x:Name="TxtPasswordStatus" Foreground="#94A3B8" TextWrapping="Wrap"/>
+                        <Button Content="Şifreyi Değiştir" Click="OnChangePasswordClicked" Background="#6366F1" Foreground="White" Padding="14,8"/>
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <!-- 3. SINAV ÇÖZME PANELİ -->
