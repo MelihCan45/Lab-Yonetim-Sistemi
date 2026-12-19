@@ -44,5 +44,52 @@ namespace App.Services
 
             return new User { Id = id, Username = username, Role = role, FullName = fullName };
         }
+
+        /// <summary>
+        /// Yeni kullanıcı oluşturur (parola PBKDF2 ile hash'lenir). Hata varsa açıklamasını döndürür, başarılıysa null.
+        /// Öğretmen hesapları yalnızca giriş yapmış bir öğretmenin panelinden açılır; kayıt ekranı sadece öğrenci açar.
+        /// </summary>
+        public string? CreateUser(string username, string password, string fullName, string role)
+        {
+            username = username?.Trim() ?? string.Empty;
+            fullName = fullName?.Trim() ?? string.Empty;
+            password ??= string.Empty;
+            if (role != "Teacher" && role != "Student") return "Geçersiz kullanıcı rolü.";
+            if (fullName.Length == 0 || username.Length == 0 || password.Length == 0) return "Lütfen tüm alanları doldurun.";
+            if (username.Length < 3 || username.Contains(' ')) return "Kullanıcı adı en az 3 karakter olmalı ve boşluk içermemelidir.";
+            if (password.Length < 6) return "Parola en az 6 karakter olmalıdır.";
+
+            try
+            {
+                using var connection = DatabaseHelper.GetConnection();
+                using var command = connection.CreateCommand();
+                command.CommandText = @"INSERT INTO Users (Username, Password, Role, FullName)
+                                        VALUES ($username, $password, $role, $fullName);";
+                command.Parameters.AddWithValue("$username", username);
+                command.Parameters.AddWithValue("$password", PasswordHasher.Hash(password));
+                command.Parameters.AddWithValue("$role", role);
+                command.Parameters.AddWithValue("$fullName", fullName);
+                command.ExecuteNonQuery();
+                return null;
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                return "Bu kullanıcı adı zaten alınmış.";
+            }
+        }
+
+        /// <summary>Belirtilen roldeki kullanıcıları ada göre sıralı getirir (parolalar dönmez).</summary>
+        public System.Collections.Generic.List<User> GetUsersByRole(string role)
+        {
+            var users = new System.Collections.Generic.List<User>();
+            using var connection = DatabaseHelper.GetConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT Id, Username, Role, FullName FROM Users WHERE Role = $role ORDER BY FullName;";
+            command.Parameters.AddWithValue("$role", role);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                users.Add(new User { Id = reader.GetInt32(0), Username = reader.GetString(1), Role = reader.GetString(2), FullName = reader.GetString(3) });
+            return users;
+        }
     }
 }

@@ -156,6 +156,15 @@
                         </StackPanel>
                     </Button>
 
+                    <Button x:Name="MenuTeachersButton"
+                            Click="OnMenuTeachersClicked"
+                            Background="#14FFFFFF">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource IconUser}"/>
+                            <TextBlock Text="Öğretmenler"/>
+                        </StackPanel>
+                    </Button>
+
                     <Button x:Name="MenuActiveStudentsButton"
                             Click="OnMenuActiveStudentsClicked"
                             Background="#134E4A"
@@ -1010,6 +1019,36 @@
                 </StackPanel>
             </Border>
         </Border>
+        <!-- EKRAN 8: ÖĞRETMEN HESAPLARI -->
+        <ScrollViewer x:Name="TeachersPanel" Classes="page" Grid.Row="2" IsVisible="False">
+            <StackPanel Margin="20" Spacing="10" HorizontalAlignment="Stretch">
+                <TextBlock Text="Öğretmen Hesapları" Foreground="{StaticResource LabTitleGradient}" FontSize="26" FontWeight="ExtraBold"/>
+                <TextBlock Text="Yeni öğretmen hesabını buradan açabilirsiniz. Kayıt ekranı yalnızca öğrenci hesabı oluşturur."
+                           Foreground="#94A3B8" FontSize="13" TextWrapping="Wrap"/>
+
+                <ListBox x:Name="TeachersListBox" Height="160" Background="#8C141A33" Foreground="White"/>
+
+                <Border Background="#8C141A33" BorderBrush="#2E3760" BorderThickness="1" CornerRadius="10" Padding="16">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Yeni Öğretmen Ekle" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                        <TextBlock Text="Ad Soyad:" Foreground="White"/>
+                        <TextBox x:Name="TxtNewTeacherName" Background="#B31D2545" Foreground="White" BorderBrush="#3A4570" BorderThickness="1"/>
+                        <TextBlock Text="Kullanıcı adı:" Foreground="White"/>
+                        <TextBox x:Name="TxtNewTeacherUsername" Background="#B31D2545" Foreground="White" BorderBrush="#3A4570" BorderThickness="1"/>
+                        <TextBlock Text="Parola (en az 6 karakter):" Foreground="White"/>
+                        <TextBox x:Name="TxtNewTeacherPassword" PasswordChar="•" Background="#B31D2545" Foreground="White" BorderBrush="#3A4570" BorderThickness="1"/>
+                        <TextBlock Text="Parola (tekrar):" Foreground="White"/>
+                        <TextBox x:Name="TxtNewTeacherPasswordRepeat" PasswordChar="•" Background="#B31D2545" Foreground="White" BorderBrush="#3A4570" BorderThickness="1"/>
+                        <TextBlock x:Name="TxtTeacherStatus" Foreground="#5EEAD4" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Content="← Geri Dön" Click="OnBackClicked" Background="#3A4570" Foreground="White" Padding="14,8"/>
+                            <Button Content="Öğretmeni Ekle" Click="OnAddTeacherClicked" Background="#6366F1" Foreground="White" Padding="14,8"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
         <!-- EKRAN 7: AKTİF ÖĞRENCİLER (CANLI AĞ İZLEME) -->
         <ScrollViewer x:Name="ActiveStudentsPanel" Classes="page" Grid.Row="2" IsVisible="False">
             <StackPanel Margin="20" Spacing="12" HorizontalAlignment="Stretch">

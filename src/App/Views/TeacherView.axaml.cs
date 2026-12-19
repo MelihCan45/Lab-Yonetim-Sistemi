@@ -22,7 +22,8 @@ namespace App.Views
             Results,
             Reports,
             Logs,
-            ActiveStudents
+            ActiveStudents,
+            Teachers
         }
 
         private readonly QuestionService _questionService;
@@ -95,6 +96,8 @@ namespace App.Views
             CreateExamPanel.IsVisible = screen == Screen.Exam;
             ExamsPanel.IsVisible = screen == Screen.Exams;
             ActiveStudentsPanel.IsVisible = screen == Screen.ActiveStudents;
+            TeachersPanel.IsVisible = screen == Screen.Teachers;
+            MenuTeachersButton.Background = screen == Screen.Teachers ? ActiveBrush : PassiveBrush;
             MenuActiveStudentsButton.Background = screen == Screen.ActiveStudents ? ActiveBrush : Brush.Parse("#134E4A");
             
             MenuResultsButton.Background =
@@ -117,7 +120,12 @@ namespace App.Views
             MenuExamsButton.Background =
                 screen == Screen.Exams ? ActiveBrush : PassiveBrush;
 
-            if (screen == Screen.Results)
+            if (screen == Screen.Teachers)
+            {
+                TxtTeacherStatus.Text = string.Empty;
+                LoadTeachers();
+            }
+            else if (screen == Screen.Results)
             {
                 LoadExamResults();
             }
@@ -1009,6 +1017,55 @@ namespace App.Views
 
             TxtExamStatus.Text = "Seçili sınavı düzenliyorsunuz. Soruları işaretleyip kaydedin.";
         }
+        private void OnMenuTeachersClicked(object? sender, RoutedEventArgs e)
+        {
+            ShowScreen(_current == Screen.Teachers ? Screen.Welcome : Screen.Teachers);
+        }
+
+        private void LoadTeachers()
+        {
+            TeachersListBox.ItemsSource = new AuthService().GetUsersByRole("Teacher")
+                .Select(t => $"{t.FullName}  •  Kullanıcı adı: {t.Username}")
+                .ToList();
+        }
+
+        // Yeni öğretmen hesabını yalnızca giriş yapmış bir öğretmen açabilir.
+        private void OnAddTeacherClicked(object? sender, RoutedEventArgs e)
+        {
+            string password = TxtNewTeacherPassword.Text ?? string.Empty;
+            if (password != (TxtNewTeacherPasswordRepeat.Text ?? string.Empty))
+            {
+                TxtTeacherStatus.Foreground = Brush.Parse("#FB7185");
+                TxtTeacherStatus.Text = "Parolalar birbiriyle aynı değil.";
+                return;
+            }
+
+            try
+            {
+                string? error = new AuthService().CreateUser(TxtNewTeacherUsername.Text ?? string.Empty, password,
+                    TxtNewTeacherName.Text ?? string.Empty, "Teacher");
+                if (error != null)
+                {
+                    TxtTeacherStatus.Foreground = Brush.Parse("#FB7185");
+                    TxtTeacherStatus.Text = error;
+                    return;
+                }
+
+                TxtTeacherStatus.Foreground = Brush.Parse("#5EEAD4");
+                TxtTeacherStatus.Text = $"Öğretmen hesabı oluşturuldu: {TxtNewTeacherUsername.Text?.Trim()}. Bu bilgisayarda bu kullanıcı adı ve parolayla giriş yapılabilir.";
+                TxtNewTeacherName.Text = string.Empty;
+                TxtNewTeacherUsername.Text = string.Empty;
+                TxtNewTeacherPassword.Text = string.Empty;
+                TxtNewTeacherPasswordRepeat.Text = string.Empty;
+                LoadTeachers();
+            }
+            catch (Exception ex)
+            {
+                TxtTeacherStatus.Foreground = Brush.Parse("#FB7185");
+                TxtTeacherStatus.Text = "Hesap oluşturulamadı: " + ex.Message;
+            }
+        }
+
         private void OnMenuActiveStudentsClicked(object? sender, RoutedEventArgs e)
         {
             ShowScreen(_current == Screen.ActiveStudents ? Screen.Welcome : Screen.ActiveStudents);
