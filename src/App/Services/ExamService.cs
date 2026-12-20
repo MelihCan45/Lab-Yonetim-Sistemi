@@ -562,7 +562,7 @@ namespace App.Services
                 FROM ExamResults WHERE StudentName=$name AND IsPublished=1 ORDER BY Id DESC;";
             cmd.Parameters.AddWithValue("$name", studentName ?? string.Empty);
             using var reader = cmd.ExecuteReader();
-            while (reader.Read()) list.Add(new ExamResult { Id=Convert.ToInt32(reader["Id"]), ExamId=Convert.ToInt32(reader["ExamId"]), ExamTitle=reader["ExamTitle"].ToString() ?? "", StudentName=reader["StudentName"].ToString() ?? "", Score=Convert.ToDouble(reader["Score"]), CorrectCount=Convert.ToInt32(reader["CorrectCount"]), TotalQuestions=Convert.ToInt32(reader["TotalQuestions"]), SubmittedAt=DateTime.TryParse(reader["SubmittedAt"].ToString(), out var dt) ? dt : DateTime.Now, Details=reader["Details"]?.ToString() ?? "", DurationSpentSeconds=Convert.ToInt32(reader["DurationSpentSeconds"]) });
+            while (reader.Read()) list.Add(new ExamResult { Id=Convert.ToInt32(reader["Id"]), ExamId=Convert.ToInt32(reader["ExamId"]), ExamTitle=reader["ExamTitle"].ToString() ?? "", StudentName=reader["StudentName"].ToString() ?? "", Score=Convert.ToDouble(reader["Score"]), CorrectCount=Convert.ToInt32(reader["CorrectCount"]), TotalQuestions=Convert.ToInt32(reader["TotalQuestions"]), SubmittedAt=DateTime.TryParse(reader["SubmittedAt"].ToString(), out var dt) ? dt : DateTime.Now, Details=reader["Details"]?.ToString() ?? "", DurationSpentSeconds=Convert.ToInt32(reader["DurationSpentSeconds"]), IsPublished=true });
             return list;
         }
 
@@ -585,7 +585,7 @@ namespace App.Services
 
                 using var cmd = connection.CreateCommand();
                 cmd.CommandText = @"
-                    SELECT Id, ExamId, ExamTitle, StudentName, Score, CorrectCount, TotalQuestions, SubmittedAt, Details, DurationSpentSeconds
+                    SELECT Id, ExamId, ExamTitle, StudentName, Score, CorrectCount, TotalQuestions, SubmittedAt, Details, DurationSpentSeconds, IsPublished
                     FROM ExamResults 
                     WHERE StudentName = @StudentName 
                     ORDER BY Id DESC;";
@@ -603,7 +603,8 @@ namespace App.Services
                         Score = reader["Score"] != DBNull.Value ? Convert.ToDouble(reader["Score"]) : 0,
                         CorrectCount = reader["CorrectCount"] != DBNull.Value ? Convert.ToInt32(reader["CorrectCount"]) : 0,
                         TotalQuestions = reader["TotalQuestions"] != DBNull.Value ? Convert.ToInt32(reader["TotalQuestions"]) : 0,
-                        DurationSpentSeconds = reader["DurationSpentSeconds"] != DBNull.Value ? Convert.ToInt32(reader["DurationSpentSeconds"]) : 0
+                        DurationSpentSeconds = reader["DurationSpentSeconds"] != DBNull.Value ? Convert.ToInt32(reader["DurationSpentSeconds"]) : 0,
+                        IsPublished = reader["IsPublished"] != DBNull.Value && Convert.ToInt32(reader["IsPublished"]) == 1
                     };
 
                     if (reader["SubmittedAt"] != DBNull.Value)

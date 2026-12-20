@@ -173,7 +173,7 @@
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="{Binding ExamTitle}" Foreground="White" FontWeight="Bold" FontSize="16"/>
                                         <TextBlock Text="{Binding SubmittedAt, StringFormat='Katılım: {0:dd.MM.yyyy HH:mm}'}" Foreground="#94A3B8" FontSize="12"/>
-                                        <TextBlock Text="{Binding CorrectCount, StringFormat='Doğru: {0}'}" Foreground="#FDBA74" FontSize="12"/>
+                                        <TextBlock Text="{Binding CorrectText}" Foreground="#FDBA74" FontSize="12"/>
                                     </StackPanel>
                                     <TextBlock Grid.Column="1" Text="TAMAMLANDI" Foreground="#5EEAD4" FontWeight="Bold" VerticalAlignment="Center"/>
                                 </Grid>
@@ -196,16 +196,16 @@
                                     <StackPanel Grid.Column="0" Spacing="4">
                                         <TextBlock Text="{Binding ExamTitle}" Foreground="White" FontWeight="Bold" FontSize="16"/>
                                         <TextBlock Text="{Binding SubmittedAt, StringFormat='Teslim Tarihi: {0:dd.MM.yyyy HH:mm}'}" Foreground="#94A3B8" FontSize="12"/>
-                                        <TextBlock Text="{Binding CorrectCount, StringFormat='Doğru Soru Sayısı: {0}'}" Foreground="#FDBA74" FontSize="12"/>
+                                        <TextBlock Text="{Binding CorrectText}" Foreground="#FDBA74" FontSize="12"/>
                                         <TextBlock Foreground="#93C5FD" FontSize="12"><Run Text="Sınavda Geçirilen Süre: "/><Run Text="{Binding DurationSpentText}"/></TextBlock>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="4">
                                         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                                             <PathIcon Classes="twinkle" Data="{StaticResource IconStar}" Width="20" Height="20" Foreground="#FCD34D" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding Score, StringFormat='Puan: {0:F0}'}" Foreground="{StaticResource LabTitleGradient}" FontWeight="ExtraBold" FontSize="24"/>
+                                            <TextBlock Text="{Binding ScoreText}" Foreground="{StaticResource LabTitleGradient}" FontWeight="ExtraBold" FontSize="24"/>
                                         </StackPanel>
                                         <Border Background="#134E4A" CornerRadius="10" Padding="6,2">
-                                            <TextBlock Text="TAMAMLANDI" Foreground="#5EEAD4" FontSize="10" FontWeight="Bold"/>
+                                            <TextBlock Text="{Binding StatusText}" Foreground="#5EEAD4" FontSize="10" FontWeight="Bold"/>
                                         </Border>
                                     </StackPanel>
                                 </Grid>

@@ -16,5 +16,10 @@ namespace App.Models
         public int DurationSpentSeconds { get; set; }
         public string DurationSpentText => DurationSpentSeconds <= 0 ? "Belirtilmemiş" : TimeSpan.FromSeconds(DurationSpentSeconds).ToString(@"hh\:mm\:ss");
         public System.Collections.Generic.List<StudentAnswerRecord> Answers { get; set; } = new();
+        // Öğretmen sonuçları yayınlayana kadar öğrenciye puan gösterilmez.
+        public bool IsPublished { get; set; }
+        public string ScoreText => IsPublished ? $"Puan: {Score:F0}" : "Değerlendiriliyor";
+        public string CorrectText => IsPublished ? $"Doğru soru sayısı: {CorrectCount}/{TotalQuestions}" : "Sonuç henüz yayınlanmadı";
+        public string StatusText => IsPublished ? "YAYINLANDI" : "DEĞERLENDİRİLİYOR";
     }
 }

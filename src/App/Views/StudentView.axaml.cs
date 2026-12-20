@@ -770,13 +770,14 @@ namespace App.Views
         {
             SetStudentTab("results");
             string studentName = _currentUser?.FullName ?? string.Empty;
-            var pastResults = _examService.GetPublishedResultsByStudent(studentName);
+            // Katıldığı tüm sınavlar listelenir; yayınlanmamış olanlar puansız "Değerlendiriliyor" olarak görünür.
+            var pastResults = _examService.GetResultsByStudent(studentName);
             try
             {
                 string serverIp = _serverIp;
                 if (!string.IsNullOrWhiteSpace(serverIp))
                 {
-                    string json = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "GET_PUBLISHED_RESULTS", studentName);
+                    string json = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "GET_MY_EXAMS", studentName);
                     var remote = System.Text.Json.JsonSerializer.Deserialize<List<ExamResult>>(json);
                     if (remote != null) pastResults = remote;
                 }
@@ -784,9 +785,10 @@ namespace App.Views
             catch { /* Sunucuya erişilemiyorsa yerel yayınlanmış sonuçlar gösterilir. */ }
 
             PastExamsListBox.ItemsSource = pastResults;
+            int publishedCount = pastResults.Count(r => r.IsPublished);
             TxtPastExamsStatus.Text = pastResults.Count == 0
-                ? "Henüz yayınlanmış bir sınav sonucun bulunmuyor."
-                : $"Yayınlanan {pastResults.Count} sınav sonucunu görüntülüyorsun.";
+                ? (string.IsNullOrWhiteSpace(_serverIp) ? "Sonuçlarını görmek için önce öğretmen sunucusuna bağlan." : "Henüz katıldığın bir sınav bulunmuyor.")
+                : $"{pastResults.Count} sınavdan {publishedCount} tanesinin sonucu yayınlandı. Diğerleri öğretmen yayınlayınca görünecek.";
             UpdateStudentDashboardStats();
         }
 

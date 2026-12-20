@@ -394,7 +394,18 @@ namespace App.Services
                     return JsonSerializer.Serialize(_examService.GetPublishedResultsByStudent(packet.Data ?? string.Empty));
 
                 case "GET_MY_EXAMS":
-                    return JsonSerializer.Serialize(_examService.GetResultsByStudent(packet.Data ?? string.Empty));
+                {
+                    // Yayınlanmamış sonuçların puanı ve ayrıntıları öğrenciye gönderilmez.
+                    var myResults = _examService.GetResultsByStudent(packet.Data ?? string.Empty);
+                    foreach (var r in myResults.Where(r => !r.IsPublished))
+                    {
+                        r.Score = 0;
+                        r.CorrectCount = 0;
+                        r.Details = string.Empty;
+                        r.Answers = new List<StudentAnswerRecord>();
+                    }
+                    return JsonSerializer.Serialize(myResults);
+                }
 
                 case "START_EXAM":
                 {
