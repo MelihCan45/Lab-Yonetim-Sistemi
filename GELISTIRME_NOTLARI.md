@@ -1,103 +1,83 @@
 # Lab Yönetim Sistemi – Geliştirme Notları
 
-Bu sürüm, önceki raporlama ve puanlama paketinin üzerine hazırlanmıştır. Avalonia ve mevcut SQLite verileri korunmuş, proje .NET 10 hedefleyecek şekilde güncellenmiştir. Öğretmen keşfi için UDP tabanlı LAN taraması ile öğrenci tarafındaki öğretmen seçimi, IP-seçimli sürümdeki üç dosyadan alınarak bu sürüme uygulanmıştır.
+Bu dosya, projenin vize sürümünden final sürümüne kadar yapılan geliştirmeleri konu konu özetler. Kurulum ve kullanım için [README.md](README.md) dosyasına bakın.
 
-## Bu sürümde yapılanlar
+**Ortam:** .NET 10 (`net10.0`), `global.json` içinde SDK `10.0.100` ve `rollForward: latestFeature` var, yani 10.0.100 veya daha yeni her .NET 10 SDK'sıyla derlenir. Arayüz Avalonia 12, veritabanı SQLite. Proje Windows, macOS ve Linux'ta `dotnet build` ile hatasız derlenmektedir.
 
-- Öğretmen paneline **Raporlama ve Analiz** ekranı eklendi.
-- Genel teslim sayısı, öğrenci sayısı, puan ortalaması, başarı oranı, en yüksek ve en düşük puan hesaplanıyor.
-- Rapor ana ekranında tüm sınavlar listelenir; henüz katılımcısı olmayan sınavlar da görünür. Her sınav kartında katılımcı, teslim sayısı, ortalama, durum ve oluşturulma bilgisi yer alır.
-- Bir sınav seçildiğinde **Genel Bakış**, **Öğrenci Sonuçları** ve **Soru Analizi** sekmeleri açılır. Genel bakışta katılımcı sayısı, sınıf ortalaması, en yüksek/en düşük puan ve puan dağılımı gösterilir.
-- Öğrenci sonuçlarında seçilen sınavın katılımcı listesi ve öğrencinin diğer sınavlardaki performans geçmişi gösterilir. Anlaşılması zor olan genel “Öğrenci Ortalamaları” listesi kaldırılmıştır.
-- Soru bazında başarı istatistikleri için `StudentAnswers` tablosu eklendi. Yeni teslimlerde soru yanıtları kaydedilir; eski teslimlerde geçmişe dönük yanıt kaydı bulunmadığından soru analizi yalnızca yanıtı kaydedilmiş teslimleri kapsar.
-- Öğrenci teslim paketine soru bazlı cevap kayıtları eklendi; ağ üzerinden öğretmene iletilen sonuçla birlikte merkezi veritabanına kaydediliyor.
-- Excel'de açılabilen UTF-8 CSV sonuç dışa aktarımı eklendi.
-- `CodeSubmissions`, `TestCaseResults` ve `CodeAnalysis` tabloları, sonraki güvenli kod değerlendirme entegrasyonu için eklendi.
-- Yeni kullanıcı kayıtlarında PBKDF2-SHA256 parola hash'i kullanılıyor. Eski düz metin parolalar başarılı ilk girişte otomatik olarak hash'e yükseltiliyor.
-- Paket içindeki mevcut kullanıcı parolaları PBKDF2-SHA256 ile hash'lendi; kullanıcı kayıtları korunmuştur.
-- Kayıt ekranındaki parola alanı yıldızlı gösterilecek şekilde ayarlandı.
-- `ExamResults.Details` eski veritabanları için veri kaybetmeden migrate ediliyor.
+---
 
-## Final isterleri ve kalan teslim çalışmaları
+## 1. Kimlik doğrulama ve hesaplar
+- Eğitmen ve öğrenci için rol tabanlı giriş yapıldı.
+- Parolalar PBKDF2-SHA256 ile hash'lenerek saklanıyor. Eski düz metin parolalar ilk başarılı girişte otomatik olarak hash'e yükseltiliyor.
+- Eğitmen ve öğrenci kendi parolasını **Hesabım / parola değiştir** ekranından değiştirebiliyor.
+- Eğitmen, **Öğretmenler** ekranından yeni eğitmen hesabı ekleyebiliyor.
+- Kayıt ekranında parola alanı gizli gösteriliyor. Kullanıcı adının başındaki ve sonundaki boşluklar yok sayılıyor.
+- Eski `egetmen` hesabı ilk açılışta parolası korunarak `ogretmen` kullanıcı adına taşınıyor.
 
-- Öğrenci C editörü, derleme, test case değerlendirmesi, otomatik puanlama ve deneysel zaman/bellek analizi eklendi.
-- C analiz sonuçları öğretmen raporlama ekranına ve seçili sınav PDF/Excel çıktısına bağlandı.
-- Karmaşıklık sınıflandırması test senaryolarından elde edilen yaklaşık deneysel tahmindir; ekip tarafından farklı algoritma örnekleriyle doğrulanmalıdır.
-- IEEE biçiminde en az dört sayfalık teknik rapor, UML/akış diyagramları, çoklu bilgisayar LAN testi ve demo provası ekip tarafından tamamlanmalıdır.
+## 2. Soru bankası ve sınav yönetimi
+- Çoktan seçmeli, klasik ve C programlama soru türleri var. Her sorunun puanı ayrı belirleniyor (0'dan büyük, en fazla 100, varsayılan 10). Sınavın toplam puanı 100'ü aşamıyor.
+- Sınav süresi 1–600 dakika arasında doğrulanıp kaydediliyor. Öğrenci sayacı bu süreyi kullanıyor.
+- Sınav kapatılabiliyor: kapatılan sınava yeni giriş yapılamıyor, içerideki öğrenciler süreleri bitene kadar teslim edebiliyor.
+- Bir öğrenci giriş yaptıktan sonra sınavın soru listesi değiştirilemiyor (başlık, açıklama ve süre değiştirilebilir).
+- Sınav silinince bağlı sonuçlar, yanıtlar ve kod değerlendirme kayıtları da temizleniyor.
+- Sınavda kullanılan bir soru silinmek istenirse hangi sınavlarda kullanıldığı söyleniyor.
 
-**Güvenlik notu:** Öğrenci tarafından gönderilen C kodu, Docker/benzeri izolasyon kurulmadan ana bilgisayarda doğrudan çalıştırılmamalıdır. Bu nedenle bu pakette güvensiz bir `Process.Start` tabanlı kod çalıştırıcı eklenmemiştir. Kod çalıştırma motoru, laboratuvar bilgisayarlarında ortak ve doğrulanmış bir sandbox ortamı seçildikten sonra tamamlanmalıdır.
+## 3. Ağ ve sınav akışı
+- Eğitmen girişinde TCP sunucusu açılıyor. Port 5000 doluysa (ör. macOS AirPlay Alıcısı) sırayla 5050 ve 5100 deneniyor. Eğitmen ekranında LAN IP'si ve port gösteriliyor.
+- Öğrenci sunucuyu **Sunucuları Tara** ile bulabiliyor. Bu işlem her ağ kartının alt ağ yayın adresine UDP yayını gönderiyor. Yayın engelliyse (bazı Wi-Fi ağları ve güvenlik duvarları) aynı /24 alt ağdaki adresler TCP ile yoklanıyor. Öğrenci isterse IP (`192.168.1.25` veya `192.168.1.25:5050`) yazarak doğrudan da bağlanabiliyor.
+- Sınav girişi sunucudaki `ExamAttempts` tablosuyla öğrenci ve sınav bazında tek seferlik ayrılıyor. Aynı ad-soyadla farklı bir hesap aynı sınava giremiyor.
+- Kalan süre eğitmen bilgisayarının saatine göre hesaplanıyor. Uygulaması kapanan öğrenci süresi bitmediyse kaldığı yerden devam edebiliyor. Süre dolunca otomatik teslim yapılıyor, ağ hatasında 10 saniyede bir yeniden deneniyor.
+- Sınav sırasında sekmeler ve sunucu ayarları kilitleniyor. "Çıkış Yap" düğmesi sınav sırasında "Teslim Et ve Çık" oluyor.
+- Puanlama sunucu tarafında yapılıyor. Aynı anda gelen birden fazla teslim sırayla işleniyor. Veritabanında öğrenci ve sınav başına tek sonuç tutuluyor (benzersiz indeks), eski sürümlerden kalan çift kayıtlar açılışta temizleniyor.
+- Taslak sınavların soruları ağdan istenemiyor. Öğrenci soruları yalnızca eğitmen sunucusundan alıyor.
+- Öğrenci panelinde pencere daralınca sunucu seçme alanı sekmelerin üstüne binmiyor, alt satıra geçiyor.
 
-## Çalıştırma
+## 4. C kodu değerlendirme
+- Öğrenci sınav ekranında C kod editörü var.
+- **Canlı derleme:** Öğrenci yazmayı 2 saniye bırakınca kod eğitmen bilgisayarında yalnızca derleniyor. gcc hata ve uyarıları satır numarasıyla editörün altında gösteriliyor. Bu derleme test çalıştırmıyor ve puanı değiştirmiyor. Kod değişmediyse yeniden derlenmiyor, aynı anda en fazla 3 derleme çalışıyor. Ayrıca bir **Derle** düğmesi de var.
+- **Derle ve Test Et:** Kod öğretmen bilgisayarında Docker içindeki `gcc:14` imajında derlenip her test ayrı konteynerde çalıştırılıyor. Öğrenci bilgisayarlarında Docker gerekmiyor. Docker yoksa kod ana işletim sisteminde asla çalıştırılmıyor.
+- Konteyner güvenliği: ağ kapalı, bellek/CPU/süreç sayısı ve dosya boyutu sınırlı, salt okunur kök dosya sistemi, yetkiler kaldırılmış (`--cap-drop ALL`, `no-new-privileges`). Test girdisi programa stdin üzerinden veriliyor (`docker run -i`).
+- Çalışma hataları adıyla bildiriliyor: segmentation fault (core dumped), sıfıra bölme (SIGFPE), abort (SIGABRT), bus error, zaman sınırı, bellek ve CPU sınırı, sıfır dışı çıkış kodu.
+- Gizli testlerin girdisi ve beklenen çıktısı öğrenciye gönderilmiyor. Teslimden önce puan ve karmaşıklık tahmini öğrenciye gösterilmiyor, öğrenci sadece derleme ve test geçti/kaldı bilgisini görüyor.
+- Teslimde puanlanan kod çalıştırması cevap kaydına bağlanıyor. Derleyici mesajı ve her testte programın verdiği çıktı da saklanıyor.
 
-1. Herhangi bir .NET 10 SDK'sı (10.0.100 veya daha yeni) kurulu olmalı.
-2. `src/App` klasöründe `dotnet restore` çalıştırın.
-3. `dotnet run` ile uygulamayı başlatın.
-4. Öğretmen panelinde **Raporlama ve Analiz** menüsünü açın.
+## 5. Karmaşıklık analizi
+- Ölçülen kod `-O0` ile derleniyor (`-O2` basit döngüleri tamamen silip ölçümü bozuyordu).
+- Süre ve tepe bellek konteyner içinde `wait4/getrusage` ile ölçülüyor. 500 ms altındaki çalıştırmalar 3 kez tekrarlanıp en kısa süre alınıyor.
+- Boş bir programın süresi ve en küçük girdideki süre taban kabul edilip ölçümlerden çıkarılıyor. Bellekte sabit kısım en küçük girdideki ölçümle çıkarılıyor.
+- Gürültü filtresi: 1 ms ve 512 KB altındaki farklar ile en büyük ölçümün %2'sinden küçük değerler analize alınmıyor (Windows'ta küçük girdilerin süresi zamanlayıcı gürültüsü içinde kalıp O(n) kodu başka sınıf gibi gösteriyordu).
+- Sınıflandırma log–log eğimine göre yapılıyor. O(n) ile O(n log n) arasındaki seçim süre/model oranının hangisinde daha sabit kaldığına bakılarak yapılıyor. Puanlamada O(n)≈O(n log n) ve O(1)≈O(log n) uyumlu sayılıyor, çünkü bu çiftler deneysel olarak güvenilir biçimde ayrılamıyor.
+- Büyüme ölçülemezse karmaşıklık puanlamaya katılmıyor ve puanın tamamı testlerden veriliyor.
+- Soru ekleme ekranında öneri: O(n) için `1000000 / 10000000 / 100000000`, O(n²) için `1000 / 10000 / 30000`.
 
-İlk çalıştırmada eski SQLite şeması silinmez; eksik tablolar/kolonlar oluşturulur. Rapor ekranındaki başarı eşiği varsayılan olarak 50 puandır.
+## 6. Puanlama
+- Çoktan seçmeli: seçilen şık cevap anahtarıyla aynıysa tam puan.
+- Klasik: birebir veya boşluksuz eşleşme ya da cevabın anahtar ifadeyi bütün olarak içermesi doğru sayılıyor. Cevabın anahtarın sadece bir parçası olması (ör. "merge sort" için "e") doğru sayılmıyor.
+- C: `soru puanı × (geçen test oranı × test ağırlığı + karmaşıklık uyumu × karmaşıklık ağırlığı)`. Bütün testleri geçen kod "doğru" sayılıyor, karmaşıklık sadece puanı etkiliyor.
+- Sınav puanı 100'lük ölçeğe normalize ediliyor.
 
+## 7. Raporlama ve analiz
+- **Raporlama ve Analiz** ekranında tüm sınavlar listeleniyor. Sınav seçilince **Genel Bakış**, **Öğrenci Sonuçları** ve **Soru Analizi** sekmeleri açılıyor.
+- Genel bakış: teslim ve katılımcı sayısı, sınıf ortalaması, başarı oranı (eşik 50), en yüksek ve en düşük puan, puan dağılımı.
+- Öğrenci sonuçları: öğrenci seçilince soru soru cevap, doğru cevap ve puan gösteriliyor. C sorularında öğrencinin kodu, her testin girdisi, beklenen çıktısı ve programın çıktısı, zaman ve bellek tahmini, puan dökümü (ör. "testler (%80) 16 + karmaşıklık (%20) 12 = 28 / 60") görünüyor.
+- Soru analizi: soru bazında doğru yüzdesi. **Sınıf düzeyinde karmaşıklık özeti** de burada: kod gönderen ve derlenen öğrenci sayısı, ortalama test başarısı, beklenen zaman/bellek karmaşıklığına uyan öğrenci oranı, tahmini zaman dağılımı. Altında öğrenci bazında derleme, test ve karmaşıklık satırları var.
+- **Excel (.xlsx):** Sınav Sonuçları, Sınıf Karmaşıklık Özeti, C Kod Analizi ve Cevap Ayrıntıları sayfaları. **PDF:** sınav özeti, sonuç tablosu, sınıf karmaşıklık özeti ve C kod değerlendirmeleri. Dosyalar Masaüstüne kaydediliyor.
+- **Sonuçları Yayınla:** Öğrenci puanını ancak yayınlandıktan sonra görüyor. Yayınlanmamış sınavlar öğrencide "Değerlendiriliyor" olarak listeleniyor.
+- Öğrenci **Sınav Sonuçlarım** sekmesinde yayınlanmış bir sınavı seçince soru soru kendi cevabını, doğru cevabı ve C testlerinin sonucunu görüyor. Sunucu, sonuç yayınlanmadan ayrıntı göndermiyor. Gizli testlerin girdisi öğrenciye gösterilmiyor.
 
-## Bu sürümde eklenen iyileştirmeler
-- Sınav oluşturma ve düzenleme ekranında girilen süre doğrulanır ve sınav kaydına aynen yazılır (1-600 dakika). Öğrenci sayacı bu kaydedilmiş süreyi kullanır.
-- Öğrencinin sınavı başlatması ile teslim etmesi arasındaki süre saniye cinsinden kaydedilir; öğrenci geçmişinde, öğretmen raporunda ve CSV dışa aktarımında gösterilir.
-- Öğrenci paneline kişisel karşılama, sınav özeti, cevaplanan soru sayacı ve geçmiş sınavlarda süre bilgisi eklendi.
-- Öğretmen sınav listesinden seçili sınavı onay penceresiyle silebilir; bağlı sınav sonuçları, yanıtlar ve kod değerlendirme kayıtları birlikte temizlenir.
-- Eski `egetmen` hesabı ilk açılışta parolası korunarak `ogretmen` kullanıcı adına taşınır.
-- Mevcut SQLite verileri silinmeden yeni süre alanları için otomatik şema geçişi yapılır.
+## 8. Loglar ve veri
+- Her teslim `logs/sinav_loglari.txt` dosyasına öğrenci, sınav, tarih ve saat ve puanla yazılıyor. Eğitmen bu dosyayı **Sınav Logları** ekranında görüyor.
+- `system.db` ve `logs/` kullanıcı klasöründe sabit bir yerde tutuluyor: Windows'ta `%LOCALAPPDATA%\LabYonetimSistemi`, macOS'ta `~/Library/Application Support/LabYonetimSistemi`, Linux'ta `~/.local/share/LabYonetimSistemi`. Eski konumdaki dosyalar ilk açılışta bir kez kopyalanıyor.
+- Veritabanı şeması açılışta veri silinmeden güncelleniyor (eksik tablo ve kolonlar ekleniyor).
 
-## Kontrol notu
-Bu düzenleme ortamında .NET SDK bulunmadığından `dotnet build` çalıştırılamadı. Proje hedefi `net10.0`, `global.json` SDK sürümü `10.0.400` ve `rollForward` ayarı `latestFeature` olarak yapılandırılmıştır. Teslimden önce macOS ve Windows üzerinde `dotnet restore` ve `dotnet build` ile derleme doğrulaması yapılmalıdır.
+## 9. Test edilenler
+- Ağ akışı uçtan uca (giriş, soru alma, kod çalıştırma, teslim, yayınlama, öğrenci cevap ayrıntısı) gerçek TCP bağlantısıyla test edildi.
+- C değerlendirmesi gerçek Docker ve `gcc:14` ile test edildi: doğru ve yanlış çıktı, derleme hatası, link hatası, uyarı, segfault, sıfıra bölme, abort, sıfır dışı çıkış kodu, O(1)/O(n)/O(n²) örnekleri.
+- Aynı anda gelen 3 teslimin tek sonuç olarak kaydedildiği doğrulandı.
+- Eğitmen ve öğrenci ekranları Avalonia Headless ile otomatik arayüz testinden geçirildi.
+- Excel ve PDF çıktılarının oluştuğu ve içerikleri kontrol edildi.
 
-
-## Raporlama / puanlama güncellemesi
-- Soru havuzuna her soru için puan alanı eklendi (0'dan büyük, en fazla 100); varsayılan 10 puandır. Eski kayıtlar veri kaybetmeden 10 puanla migrate edilir.
-- Kodlama soruları dahil tüm soru türlerinde puan soru kaydıyla saklanır ve öğrenciye sınav sırasında gösterilir.
-- Sınav puanı, doğru yanıtlanan soruların ağırlıklı puanları üzerinden 100'lük ölçeğe normalize edilir.
-- Öğretmen rapor detayından seçili sınavın sonuçlarını yayınlayabilir. Öğrenci geçmiş sınav ekranı yalnızca yayınlanmış sonuçları gösterir; sonuçları öğretmen bilgisayarından ağ üzerinden yenileyebilir.
-- Rapor dışa aktarımı seçili sınava ait gerçek `.xlsx` Excel dosyası ve PDF (sınav özeti + katılımcı sonuç tablosu) üretir. Dosyalar Masaüstüne kaydedilir.
-- Yeni paket için ClosedXML ve QuestPDF bağımlılıkları eklendi; ilk açılışta `dotnet restore` gerekir.
-
-**Derleme durumu:** Bu çalışma ortamında .NET SDK bulunmadığı için derleme/çalıştırma testi yapılamadı. AXAML XML dosyaları doğrulandı; teslim öncesinde macOS ve Windows üzerinde `dotnet restore` ve `dotnet build` çalıştırılmalıdır.
-
-
-## 15.12.2026 arayüz ve sınav giriş güncellemeleri
-- SDK sabitlemesi `10.0.400` ve `latestFeature`; uygulama hedefi `net10.0` olarak güncellendi.
-- Öğretmen panellerindeki dar sabit içerik genişlikleri kaldırılarak ekran genişliğine yayılması sağlandı.
-- Rapor detayında yalnızca teslim, katılımcı ve başarı bilgileri gösteriliyor; yayınlama butonu ayrı satıra alındı.
-- PDF ve Excel dışa aktarımları seçili sınava göre oluşturuluyor.
-- Sunucu veritabanında `ExamAttempts` tablosu ile öğrenci/sınav bazında tek giriş hakkı atomik olarak rezerve ediliyor; eski teslimler de geriye dönük kilitleniyor.
-- Öğrenci paneli üç sekmeye ayrıldı: Aktif Sınavlar, Sınavlarım, Sınav Sonuçlarım.
-
-
-## C derleme / test / analiz entegrasyonu
-- Öğrenci sınav ekranındaki C kod editöründen kodu öğretmen sunucusuna gönderip derleyebilir ve test edebilir.
-- Derleme ve çalıştırma öğretmen bilgisayarında Docker içindeki `gcc:14` imajında yapılır; öğrenci bilgisayarlarında Docker gerekmez.
-- Test senaryoları öğretmen veritabanından alınır; gizli testlerin beklenen çıktıları öğrenciye gönderilmez.
-- Konteynerde ağ erişimi kapalıdır; bellek, CPU ve süreç sayısı sınırlandırılır; salt okunur kök dosya sistemi ve geçici çalışma klasörü kullanılır. Docker bulunmazsa C kodu ana işletim sisteminde çalıştırılmaz.
-- Geçen test oranı ve öğretmenin belirlediği test/karmaşıklık ağırlıkları kod sorusu puanına uygulanır.
-- Zaman ve tepe bellek kullanımı Linux konteynerinde `wait4/getrusage` ile ölçülür. Karmaşıklık sınıfı farklı test girdilerindeki ölçümlere dayalı yaklaşık deneysel tahmindir; statik/matematiksel kesinlik iddiası taşımaz. En az üç farklı girdi boyutu kullanılmalıdır.
-- C derleme/test sonuçları `CodeSubmissions`, `TestCaseResults` ve `CodeAnalysis` tablolarına yazılır; seçili sınavın raporlama ekranı, PDF ve Excel çıktısına eklenir.
-
-### Öğretmen bilgisayarında ilk kurulum
-1. Docker Desktop kurup açın ve Linux container modunda çalıştığını doğrulayın.
-2. Terminalde `docker pull gcc:14` komutunu bir kez çalıştırın.
-3. Öğretmen uygulamasını başlatın ve bir C sorusunu en az üç farklı girdi boyutlu test senaryosuyla sınayın.
-4. Öğrenci bilgisayarları aynı LAN/Wi-Fi ağına bağlı olmalı; öğrenci tarafında Docker kurulması gerekmez.
-
-**Önemli sınırlama:** Docker izolasyonu sınav ortamı için ek koruma sağlar ancak tek başına mutlak güvenlik garantisi değildir. Üretim/kurumsal kullanımda ayrı bir değerlendirme makinesi, güncel Docker Engine, güvenlik güncellemeleri ve ağ/firewall kuralları önerilir.
-
-
-## 19.12.2026 hata düzeltmeleri
-- **Klasik soru puanlaması:** Öğrencinin cevabı anahtar ifadenin bir parçasıysa (ör. "merge sort" için "e") artık doğru sayılmıyor. Birebir, boşluksuz eşleşme veya cevabın anahtar ifadeyi bütün olarak içermesi doğru sayılır.
-- **Karmaşıklık analizi:** Ölçülen koda `-O0` uygulanıyor (`-O2` basit döngüleri tamamen siliyordu). Boş bir programın süresi her değerlendirmede ölçülüp sonuçlardan çıkarılıyor, belleğin sabit kısmı en küçük girdideki ölçümle çıkarılıyor. Gürültü seviyesinin (2 ms / 512 KB) altında kalan farklar sayılmıyor. Büyüme ölçülemiyorsa karmaşıklık puanı uygulanmıyor ve puan yalnızca testlerden veriliyor. O(n) ile O(n log n), süre/model oranının hangisinde daha sabit kaldığına bakılarak ayrılıyor. Güvenilir sonuç için büyük N kullanılmalı (ör. O(n): 10000 / 1000000 / 100000000, O(n²): 1000 / 10000 / 30000).
-- **Öğrenci sınav ekranı:** Sınav sırasında sekmeler ve sunucu ayarları kilitleniyor. "Çıkış Yap" düğmesi sınav sırasında "Teslim Et ve Çık" oluyor. Uygulaması kapanan öğrenci süresi bitmediyse aynı sınava kaldığı yerden (kalan süreyle) tekrar girebiliyor. Kalan süre öğretmen bilgisayarının saatine göre hesaplanıyor. Teslim ağ hatası yüzünden başarısız olursa sayaç durmuyor; süre dolduktan sonraki otomatik teslim 10 saniyede bir yeniden deneniyor.
-- **Sunucu portu:** 5000 doluysa (macOS'ta AirPlay Alıcısı) 5050, sonra 5100 deneniyor. Öğretmen ekranı gerçek durumu ve portu gösteriyor. Öğrenci IP kutusuna `192.168.1.25:5050` biçiminde port yazılabiliyor; taramada port otomatik geliyor.
-- **Sınav kapatma:** "Oluşturduğum Sınavlar" ekranında "Sınavı Kapat" düğmesi var. Kapatılan sınava yeni giriş yapılamıyor; içerideki öğrenciler süreleri bitene kadar teslim edebiliyor.
-- **Yayındaki sınav:** Bir öğrenci giriş yaptıktan sonra sınavın soru listesi değiştirilemiyor (başlık, açıklama, süre değiştirilebilir). Düzenleme kaydedilince form temizleniyor (önceden tekrar "Yayınla"ya basmak kopya sınav oluşturuyordu).
-- **Soru silme:** Sınavda kullanılan bir soru silinmek istenirse ham SQLite hatası yerine hangi sınavlarda kullanıldığı söyleniyor.
-- **Ad-soyad çakışması:** Aynı ad-soyadla farklı bir hesap aynı sınava giremiyor (sonuçlar ad-soyadla tutulduğu için karışıyordu).
-- **Taslak sınavlar:** Taslak sınavların soruları ağdan istenemiyor. Öğrenci sunucudan soru alamazsa kendi bilgisayarındaki veritabanına düşmüyor.
-- **Veritabanı ve log konumu:** `system.db` ve `logs/` artık uygulamanın başlatıldığı klasöre göre değil, kullanıcı klasöründe sabit yerde: Windows'ta `%LOCALAPPDATA%\LabYonetimSistemi`, macOS'ta `~/Library/Application Support/LabYonetimSistemi`. Eski konumdaki `system.db` ve log dosyası ilk açılışta bir kez kopyalanıyor.
-- Küçükler: CSV'deki çift BOM kaldırıldı, giriş ekranında kullanıcı adının başındaki/sonundaki boşluklar yok sayılıyor, `global.json` her .NET 10 SDK'sıyla derlenecek şekilde `10.0.100` + `latestFeature` yapıldı.
-
-**Bilinen sınırlama:** Öğrenci girişi öğrencinin kendi bilgisayarındaki veritabanında yapılıyor; öğretmen sunucusu öğrencinin kimliğini ayrıca doğrulamıyor. Gerçek kimlik doğrulama için öğrenci girişinin ağ üzerinden öğretmen veritabanında yapılması gerekir.
+## 10. Bilinen sınırlamalar
+- Öğrenci girişi öğrencinin kendi bilgisayarındaki veritabanında yapılıyor, öğretmen sunucusu öğrenciyi ad-soyadıyla tanıyor. Başka bir bilgisayara geçen öğrencinin orada yeniden kayıt olması gerekiyor.
+- Karmaşıklık tahmini deneyseldir ve ölçüm yapılan bilgisayarın yüküne bağlıdır. Güvenilir sonuç için büyük ve birbirinden uzak N değerleri kullanılmalıdır.
+- Docker izolasyonu ek koruma sağlar, mutlak güvenlik garantisi değildir. Kurumsal kullanımda ayrı bir değerlendirme makinesi önerilir.
