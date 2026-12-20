@@ -254,7 +254,7 @@
                                 <Border Background="#B31D2545" CornerRadius="12" Padding="12" Margin="0,0,0,10">
                                     <StackPanel Spacing="8">
                                         <TextBlock Text="{Binding QuestionText}" Foreground="White" FontWeight="Bold" FontSize="15" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding Points, StringFormat='Puan: {0}'}" Foreground="#5EEAD4" FontSize="12"/>
+                                        <TextBlock Text="{Binding Points, StringFormat='Soru değeri: {0} puan'}" Foreground="#5EEAD4" FontSize="12"/>
 
                                         <!-- ÇOKTAN SEÇMELİ ŞIKLAR -->
                                         <StackPanel IsVisible="{Binding IsMultipleChoice}" Spacing="6">

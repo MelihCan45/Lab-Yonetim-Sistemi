@@ -471,7 +471,7 @@
                     <TextBlock Text="Beklenen çıktılar (her test için çıktı; çok satırlı çıktıları boş satırla ayırın)" Foreground="White"/>
                     <TextBox x:Name="TxtExpectedOutputs" Height="100" AcceptsReturn="True" TextWrapping="Wrap" PlaceholderText="Örnek:&#10;15" Background="#B31D2545" Foreground="White"/>
                     <TextBlock Text="Not: Test caseler veritabanında gizli olarak saklanır; öğrenciye gönderilmez." Foreground="#FCD34D" TextWrapping="Wrap"/>
-                    <TextBlock Text="Karmaşıklık ölçümü için: her testin ilk sayısı N olsun ve en az 3 farklı, büyük N kullanın (ör. O(n) için 10000 / 1000000 / 100000000, O(n²) için 1000 / 10000 / 30000). Küçük girdilerde süre ölçülemez; o zaman puan yalnızca testlerden verilir." Foreground="#FCD34D" TextWrapping="Wrap"/>
+                    <TextBlock Text="Karmaşıklık ölçümü için: her testin ilk sayısı N olsun ve en az 3 farklı, büyük N kullanın (ör. O(n) için 1000000 / 10000000 / 100000000, O(n²) için 1000 / 10000 / 30000). Küçük girdilerde süre ölçülemez; o zaman puan yalnızca testlerden verilir." Foreground="#FCD34D" TextWrapping="Wrap"/>
                 </StackPanel>
 
                 <TextBlock x:Name="TxtStatus"

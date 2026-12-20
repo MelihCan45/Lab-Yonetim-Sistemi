@@ -141,12 +141,12 @@ public sealed class CodeExecutionService
             response.EstimatedTimeComplexity = EstimateTimeComplexity(timings, baselineMs);
             response.EstimatedSpaceComplexity = EstimateSpaceComplexity(memorySamples, baselineBytes);
             if (IsComplexityClass(response.EstimatedTimeComplexity))
-                response.TimeComplexityMatched = NormalizeComplexity(response.EstimatedTimeComplexity) == NormalizeComplexity(settings.ExpectedTimeComplexity);
+                response.TimeComplexityMatched = ComplexityEquals(response.EstimatedTimeComplexity, settings.ExpectedTimeComplexity);
             if (IsComplexityClass(response.EstimatedSpaceComplexity))
-                response.SpaceComplexityMatched = NormalizeComplexity(response.EstimatedSpaceComplexity) == NormalizeComplexity(settings.ExpectedSpaceComplexity);
+                response.SpaceComplexityMatched = ComplexityEquals(response.EstimatedSpaceComplexity, settings.ExpectedSpaceComplexity);
 
             response.AnalysisNote = "Karmaşıklık tahmini, farklı boyutlardaki test girdilerinde ölçülen süre ve tepe bellek kullanımına dayalı yaklaşık deneysel analizdir; matematiksel/statik kesinlik sağlamaz. " +
-                "Ölçülebilir büyüme yoksa karmaşıklık puanı uygulanmaz ve puan yalnızca testlerden hesaplanır. Güvenilir sonuç için ilk değeri N olan en az üç test ve büyük N değerleri (ör. 10000, 1000000, 100000000) kullanılmalıdır.";
+                "Ölçülebilir büyüme yoksa karmaşıklık puanı uygulanmaz ve puan yalnızca testlerden hesaplanır. Güvenilir sonuç için ilk değeri N olan en az üç test ve büyük N değerleri (ör. O(n) için 1000000, 10000000, 100000000) kullanılmalıdır.";
             double testWeight = settings.TestCaseWeight;
             double complexityWeight = settings.ComplexityWeight;
             double passedRatio = response.TotalTests == 0 ? 0 : (double)response.TestsPassed / response.TotalTests;
@@ -293,7 +293,12 @@ public sealed class CodeExecutionService
             .OrderBy(x => x.Size).ToList();
         verdict = null;
         if (samples.Count < 3 || samples[^1].Size <= samples[0].Size) { verdict = NotEnoughSamples; return null; }
-        var measurable = samples.Where(x => x.Value >= minMeasurable).ToList();
+        // Mutlak eşiğin yanında göreli eşik: en büyük ölçümün %2'sinden küçük değerler
+        // (ör. 200 ms'lik ölçümün yanında 2 ms) zamanlayıcı/zamanlama gürültüsü içinde kalır
+        // ve eğimi aşağı çekerek O(n) bir kodu O(log n) gibi gösterebilir; analize alınmaz.
+        double largest = samples.Max(x => x.Value);
+        double threshold = Math.Max(minMeasurable, largest * 0.02);
+        var measurable = samples.Where(x => x.Value >= threshold).ToList();
         if (measurable.Count == 0) { verdict = NoMeasurableGrowth; return null; }
         if (measurable.Count < 2) { verdict = NotEnoughSamples; return null; }
         return measurable;
@@ -429,7 +434,17 @@ int main(int argc, char **argv) {
 }";
 
     internal static bool IsMeasuredComplexity(string? value) => value != null && IsComplexityClass(value);
-    internal static bool ComplexityEquals(string? a, string? b) => NormalizeComplexity(a ?? "") == NormalizeComplexity(b ?? "");
+    // Tahmin beklenenle uyumlu mu? Deneysel ölçümde O(n) ile O(n log n), O(1) ile O(log n)
+    // birbirinden güvenilir biçimde ayrılamaz (log çarpanı ölçüm gürültüsü içinde kalır);
+    // bu yüzden bu çiftler uyumlu sayılır, diğer sınıflar birebir eşleşmelidir.
+    internal static bool ComplexityEquals(string? estimated, string? expected)
+    {
+        string a = NormalizeComplexity(estimated ?? "");
+        string b = NormalizeComplexity(expected ?? "");
+        if (a == b) return true;
+        static bool Pair(string x, string y, string p, string q) => (x == p && y == q) || (x == q && y == p);
+        return Pair(a, b, "O(N)", "O(NLOGN)") || Pair(a, b, "O(1)", "O(LOGN)");
+    }
 
     private static string NormalizeComplexity(string value) => Regex.Replace(value ?? "", "\\s+", "").Replace("²", "^2").ToUpperInvariant();
 

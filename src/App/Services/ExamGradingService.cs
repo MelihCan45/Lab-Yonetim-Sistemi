@@ -45,7 +45,8 @@ namespace App.Services
                     var run = GetCodeRun(exam.Id, question.Id, studentName, rawAnswer);
                     double codePoints = Math.Clamp(run.Points, 0, questionPoints);
                     earnedPoints += codePoints;
-                    isCorrect = run.TotalTests > 0 && codePoints >= questionPoints - 0.01;
+                    // Kod sorusu tüm testleri geçtiyse doğru sayılır; karmaşıklık yalnızca puanı etkiler.
+                    isCorrect = run.TotalTests > 0 && run.TestsPassed == run.TotalTests;
                     codeSubmissionId = run.SubmissionId;
                     recordedAnswer = string.IsNullOrWhiteSpace(rawAnswer)
                         ? "C kodu gönderilmedi"
