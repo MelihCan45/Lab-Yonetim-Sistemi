@@ -484,6 +484,18 @@ namespace App.Services
                 case "GET_PUBLISHED_RESULTS":
                     return JsonSerializer.Serialize(_examService.GetPublishedResultsByStudent(packet.Data ?? string.Empty));
 
+                // Öğrenci, sonucu yayınlanmış sınavında soru soru cevaplarını ve hatalarını görür.
+                case "GET_MY_ANSWER_DETAILS":
+                {
+                    var req = JsonSerializer.Deserialize<AnswerDetailsRequest>(packet.Data ?? "{}");
+                    if (req == null || string.IsNullOrWhiteSpace(req.StudentName))
+                        return "[]";
+                    var saved = GetSavedResult(req.ExamId, req.StudentName);
+                    if (saved == null || !saved.IsPublished)
+                        return "NOT_PUBLISHED";
+                    return JsonSerializer.Serialize(new ReportingService().GetAnswerDetails(req.ExamId, req.StudentName, forStudent: true));
+                }
+
                 case "GET_MY_EXAMS":
                 {
                     // Yayınlanmamış sonuçların puanı ve ayrıntıları öğrenciye gönderilmez.
@@ -730,6 +742,12 @@ namespace App.Services
             }
         }
     }
+    public class AnswerDetailsRequest
+    {
+        public int ExamId { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+    }
+
     public class ServerDiscoveryInfo
     {
         public string Name { get; set; } = "Öğretmen Bilgisayarı";

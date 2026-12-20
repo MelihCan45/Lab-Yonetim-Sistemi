@@ -172,7 +172,9 @@ namespace App.Services
         /// Bir öğrencinin bir sınavdaki her cevabını, doğru cevabı, aldığı puanı ve puanın nedenini getirir.
         /// Kodlama sorularında puanlanan kod, derleme çıktısı, test sonuçları ve karmaşıklık karşılaştırması da eklenir.
         /// </summary>
-        public List<AnswerDetail> GetAnswerDetails(int examId, string studentName)
+        // forStudent: öğrenciye gönderilecek sürüm; gizli testlerin girdisi, beklenen çıktısı
+        // ve programın o testteki çıktısı gösterilmez, yalnızca geçti/kaldı bilgisi verilir.
+        public List<AnswerDetail> GetAnswerDetails(int examId, string studentName, bool forStudent = false)
         {
             var details = new List<AnswerDetail>();
             var questions = _examService.GetQuestionsForExam(examId).ToDictionary(q => q.Id);
@@ -223,14 +225,14 @@ namespace App.Services
                 }
                 else
                 {
-                    FillCodeDetail(c, d, q, examId, studentName, a.SubmissionId, questionService);
+                    FillCodeDetail(c, d, q, examId, studentName, a.SubmissionId, questionService, forStudent);
                 }
                 details.Add(d);
             }
             return details;
         }
 
-        private static void FillCodeDetail(Microsoft.Data.Sqlite.SqliteConnection c, AnswerDetail d, Question q, int examId, string studentName, int? submissionId, QuestionService questionService)
+        private static void FillCodeDetail(Microsoft.Data.Sqlite.SqliteConnection c, AnswerDetail d, Question q, int examId, string studentName, int? submissionId, QuestionService questionService, bool forStudent)
         {
             // Puanlanan çalıştırma kayıtlıysa o, değilse (eski kayıtlar) öğrencinin son çalıştırması gösterilir.
             using var cmd = c.CreateCommand();
@@ -248,7 +250,7 @@ namespace App.Services
                 if (!r.Read())
                 {
                     d.StudentAnswer = "(kod gönderilmedi)";
-                    d.Explanation = "Öğrenci bu soru için kod göndermediği veya kodu hiç çalıştırılmadığı için puan verilmedi.";
+                    d.Explanation = "Bu soru için kod gönderilmediği veya kod hiç çalıştırılmadığı için puan verilmedi.";
                     return;
                 }
                 id = r.GetInt64(0); d.SourceCode = r.GetString(1); status = r.GetString(2); points = r.GetDouble(3);
@@ -271,7 +273,7 @@ namespace App.Services
             using (var t = c.CreateCommand())
             {
                 t.CommandText = @"SELECT tr.Passed, tr.ExecutionMilliseconds, COALESCE(tr.ErrorMessage,''), COALESCE(tr.ActualOutput,''),
-                        COALESCE(tc.Input,''), COALESCE(tc.ExpectedOutput,'')
+                        COALESCE(tc.Input,''), COALESCE(tc.ExpectedOutput,''), COALESCE(tc.IsHidden,1)
                     FROM TestCaseResults tr LEFT JOIN CodingTestCases tc ON tc.Id = tr.TestCaseId
                     WHERE tr.SubmissionId=$id ORDER BY tr.Id;";
                 t.Parameters.AddWithValue("$id", id);
@@ -282,8 +284,16 @@ namespace App.Services
                     n++;
                     string Short(string v) { v = v.Replace("\r", "").Replace("\n", " ⏎ ").Trim(); return v.Length > 60 ? v[..60] + "…" : v; }
                     bool ok = r.GetInt32(0) == 1;
-                    string line = $"  Test {n}: {(ok ? "GEÇTİ" : "KALDI")} • girdi: {Short(r.GetString(4))} • beklenen: {Short(r.GetString(5))}";
-                    if (!ok)
+                    bool hideData = forStudent && r.GetInt32(6) == 1;
+                    string line = hideData
+                        ? $"  Test {n} (gizli): {(ok ? "GEÇTİ" : "KALDI")}"
+                        : $"  Test {n}: {(ok ? "GEÇTİ" : "KALDI")} • girdi: {Short(r.GetString(4))} • beklenen: {Short(r.GetString(5))}";
+                    if (!ok && hideData)
+                    {
+                        string err = r.GetString(2);
+                        if (!string.IsNullOrWhiteSpace(err)) line += $" • {err}";
+                    }
+                    else if (!ok)
                     {
                         if (!string.IsNullOrWhiteSpace(r.GetString(3))) line += $" • programın çıktısı: {Short(r.GetString(3))}";
                         if (!string.IsNullOrWhiteSpace(r.GetString(2))) line += $" • {r.GetString(2)}";
@@ -325,7 +335,7 @@ namespace App.Services
                 double complexityPart = q.Points * complexityRatio * settings.ComplexityWeight / 100.0;
                 lines.Add($"Puan: testler (%{settings.TestCaseWeight:0.##} ağırlık) {testPart:0.##} + karmaşıklık (%{settings.ComplexityWeight:0.##} ağırlık) {complexityPart:0.##} = {testPart + complexityPart:0.##} / {q.Points:0.##}.");
             }
-            if (!graded) lines.Add("Not: Bu kayıtta öğrencinin teslimde puanlanan çalıştırması işaretli değil (eski sürüm); gösterilen kod son çalıştırmadır.");
+            if (!graded && !forStudent) lines.Add("Not: Bu kayıtta öğrencinin teslimde puanlanan çalıştırması işaretli değil (eski sürüm); gösterilen kod son çalıştırmadır.");
             d.Explanation = string.Join("\n", lines);
         }
 

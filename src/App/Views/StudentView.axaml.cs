@@ -792,6 +792,53 @@ namespace App.Views
             UpdateStudentDashboardStats();
         }
 
+        private async void OnPastExamSelected(object? sender, SelectionChangedEventArgs e)
+        {
+            MyAnswerDetailsList.ItemsSource = null;
+            if (PastExamsListBox.SelectedItem is not ExamResult result)
+            {
+                TxtMyAnswerDetailsTitle.Text = "Cevaplarını görmek için yukarıdan sonucu yayınlanmış bir sınav seç.";
+                return;
+            }
+            if (!result.IsPublished)
+            {
+                TxtMyAnswerDetailsTitle.Text = $"{result.ExamTitle}: sonuç henüz yayınlanmadı. Öğretmen yayınlayınca doğru ve yanlışlarını burada görebileceksin.";
+                return;
+            }
+
+            string studentName = _currentUser?.FullName ?? string.Empty;
+            TxtMyAnswerDetailsTitle.Text = $"{result.ExamTitle}: cevapların yükleniyor...";
+            List<AnswerDetail>? details = null;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(_serverIp))
+                {
+                    string payload = System.Text.Json.JsonSerializer.Serialize(new AnswerDetailsRequest { ExamId = result.ExamId, StudentName = studentName });
+                    string json = await NetworkService.SendRequestAsync(_serverIp, _selectedServerPort, "GET_MY_ANSWER_DETAILS", payload);
+                    if (json.TrimStart().StartsWith("["))
+                        details = System.Text.Json.JsonSerializer.Deserialize<List<AnswerDetail>>(json);
+                }
+                else if (_examService.GetPublishedResultsByStudent(studentName).Any(r => r.ExamId == result.ExamId))
+                {
+                    // Sunucuya bağlı değilken sonuç bu bilgisayarın veritabanındaysa (tek bilgisayarda deneme) oradan okunur.
+                    details = new ReportingService().GetAnswerDetails(result.ExamId, studentName, forStudent: true);
+                }
+            }
+            catch { details = null; }
+
+            if (PastExamsListBox.SelectedItem != result) return;
+            if (details == null || details.Count == 0)
+            {
+                TxtMyAnswerDetailsTitle.Text = string.IsNullOrWhiteSpace(_serverIp)
+                    ? "Cevaplarını görmek için önce öğretmen sunucusuna bağlan."
+                    : $"{result.ExamTitle}: cevap ayrıntıları alınamadı.";
+                return;
+            }
+            int wrong = details.Count(d => !d.IsCorrect);
+            TxtMyAnswerDetailsTitle.Text = $"{result.ExamTitle} • {details.Count} sorudan {details.Count - wrong} doğru, {wrong} yanlış/eksik";
+            MyAnswerDetailsList.ItemsSource = details;
+        }
+
         private void UpdateStudentDashboardStats()
         {
             if (TxtStudentQuickStats == null) return;
