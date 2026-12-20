@@ -57,6 +57,7 @@ namespace App.Services
         // Süre dolunca öğrenci otomatik teslim eder; kodlama sorularını son kez çalıştırma ve
         // ağ gecikmesi için sınav süresine bu kadar ek pay tanınır. Sonrasındaki teslimler reddedilir.
         private static readonly TimeSpan SubmissionGracePeriod = TimeSpan.FromMinutes(2);
+        private static readonly object SubmitLock = new();
 
         /// <summary>Öğrencinin sınav süresi (ek pay dahil) hâlâ devam ediyor mu?</summary>
         private static bool IsWithinExamTime(Exam exam, DateTime startedAt, bool includeGrace = true)
@@ -461,12 +462,16 @@ namespace App.Services
                     {
                         test.ExecutionMilliseconds = 0;
                         test.MemoryBytes = 0;
+                        test.RawOutput = string.Empty;
                     }
                     return JsonSerializer.Serialize(evaluation);
                 }
 
                 case "SUBMIT_RESULT":
-                    return JsonSerializer.Serialize(HandleSubmitResult(packet.Data));
+                    // Aynı anda gelen iki teslim (çift tıklama, iki bilgisayardan aynı hesap) mükerrer sonuç
+                    // oluşturmasın diye teslimler sırayla işlenir.
+                    lock (SubmitLock)
+                        return JsonSerializer.Serialize(HandleSubmitResult(packet.Data));
 
                 default:
                     return "UNKNOWN_COMMAND";

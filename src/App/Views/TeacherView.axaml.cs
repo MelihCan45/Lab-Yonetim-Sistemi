@@ -222,6 +222,8 @@ namespace App.Views
             TxtExamHighest.Text = selected.HighestScore.ToString("F1");
             TxtExamLowest.Text = selected.LowestScore.ToString("F1");
             ReportDistributionListBox.ItemsSource = _reportingService.GetScoreDistribution(selected.ExamId);
+            ReportAnswerDetailsList.ItemsSource = null;
+            TxtAnswerDetailsTitle.IsVisible = false;
             ReportStudentsListBox.ItemsSource = _reportingService.GetResultsForExam(selected.ExamId)
                 .Select(x => $"{x.StudentName}  |  {x.Score:F1} puan  |  {x.CorrectCount}/{x.TotalQuestions} doğru  |  Süre: {x.DurationSpentText}  |  {x.SubmittedAt:dd.MM.yyyy HH:mm}").ToList();
             ReportQuestionListBox.ItemsSource = _reportingService.GetQuestionPerformance(selected.ExamId);
@@ -239,6 +241,12 @@ namespace App.Views
             if (index >= rows.Count) return;
             var student = rows[index];
             var history = _reportingService.GetStudentHistory(student.StudentName);
+            var answerDetails = _reportingService.GetAnswerDetails(_selectedReportExamId.Value, student.StudentName);
+            ReportAnswerDetailsList.ItemsSource = answerDetails;
+            TxtAnswerDetailsTitle.IsVisible = true;
+            TxtAnswerDetailsTitle.Text = answerDetails.Count == 0
+                ? "Cevaplar ve Puanlama (bu teslim için kayıtlı cevap bulunamadı)"
+                : $"Cevaplar ve Puanlama ({student.StudentName})";
             TxtSelectedStudentDetails.Text = $"{student.StudentName}\nBu sınav: {student.Score:F1} puan  •  Doğru: {student.CorrectCount}/{student.TotalQuestions}\nSınavda geçirdiği süre: {student.DurationSpentText}\nToplam sınav geçmişi: {history.Count} sınav  •  Geçmiş puan ortalaması: {(history.Count == 0 ? 0 : history.Average(x => x.Score)):F1}\nSon katılım: {student.SubmittedAt:dd.MM.yyyy HH:mm}";
         }
 

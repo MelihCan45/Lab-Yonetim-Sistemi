@@ -904,6 +904,31 @@
                                     <TextBlock x:Name="TxtSelectedStudentDetails" Text="Öğrenci listesinden bir kayıt seçin." Foreground="White" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
+
+                            <!-- Seçilen öğrencinin soru soru cevapları, C kodu ve puanlama gerekçesi -->
+                            <TextBlock x:Name="TxtAnswerDetailsTitle" Text="Cevaplar ve Puanlama" Foreground="White" FontSize="17" FontWeight="Bold" IsVisible="False" Margin="0,6,0,0"/>
+                            <ItemsControl x:Name="ReportAnswerDetailsList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="models:AnswerDetail">
+                                        <Border Background="#B31D2545" BorderBrush="#2E3760" BorderThickness="1" CornerRadius="12" Padding="13" Margin="0,0,0,10">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="{Binding HeaderText}" Foreground="#93C5FD" FontWeight="Bold" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding QuestionText}" Foreground="White" TextWrapping="Wrap"/>
+                                                <SelectableTextBlock Foreground="#CBD5E1" TextWrapping="Wrap">
+                                                    <Run Text="Öğrencinin cevabı: "/><Run Text="{Binding StudentAnswer}" FontWeight="Bold"/>
+                                                </SelectableTextBlock>
+                                                <SelectableTextBlock Foreground="#CBD5E1" TextWrapping="Wrap" IsVisible="{Binding !HasCode}">
+                                                    <Run Text="Doğru cevap: "/><Run Text="{Binding CorrectAnswer}" FontWeight="Bold"/>
+                                                </SelectableTextBlock>
+                                                <Border IsVisible="{Binding HasCode}" Background="#0B1020" CornerRadius="8" Padding="10">
+                                                    <SelectableTextBlock Text="{Binding SourceCode}" FontFamily="Consolas,Menlo,Courier New,monospace" FontSize="13" Foreground="#E2E8F0" TextWrapping="NoWrap"/>
+                                                </Border>
+                                                <SelectableTextBlock Text="{Binding Explanation}" Foreground="#FDE68A" FontSize="12" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
 
                         <StackPanel x:Name="ReportQuestionsTab" IsVisible="False" Spacing="10">

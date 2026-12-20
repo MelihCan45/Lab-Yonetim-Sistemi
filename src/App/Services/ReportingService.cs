@@ -168,6 +168,167 @@ namespace App.Services
             return output;
         }
 
+        /// <summary>
+        /// Bir öğrencinin bir sınavdaki her cevabını, doğru cevabı, aldığı puanı ve puanın nedenini getirir.
+        /// Kodlama sorularında puanlanan kod, derleme çıktısı, test sonuçları ve karmaşıklık karşılaştırması da eklenir.
+        /// </summary>
+        public List<AnswerDetail> GetAnswerDetails(int examId, string studentName)
+        {
+            var details = new List<AnswerDetail>();
+            var questions = _examService.GetQuestionsForExam(examId).ToDictionary(q => q.Id);
+            var questionService = new QuestionService();
+
+            using var c = DatabaseHelper.GetConnection();
+            var answers = new List<(int? QuestionId, int Number, string Answer, bool Correct, int? SubmissionId)>();
+            using (var cmd = c.CreateCommand())
+            {
+                cmd.CommandText = @"SELECT QuestionId, QuestionNumber, AnswerText, IsCorrect, CodeSubmissionId FROM StudentAnswers
+                    WHERE ExamId=$exam AND StudentName=$student ORDER BY QuestionNumber;";
+                cmd.Parameters.AddWithValue("$exam", examId);
+                cmd.Parameters.AddWithValue("$student", studentName);
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                    answers.Add((reader.IsDBNull(0) ? null : reader.GetInt32(0), reader.IsDBNull(1) ? answers.Count + 1 : reader.GetInt32(1),
+                        reader.IsDBNull(2) ? "" : reader.GetString(2), !reader.IsDBNull(3) && reader.GetInt32(3) == 1,
+                        reader.IsDBNull(4) ? null : reader.GetInt32(4)));
+            }
+
+            foreach (var a in answers)
+            {
+                questions.TryGetValue(a.QuestionId ?? -1, out var q);
+                var d = new AnswerDetail
+                {
+                    QuestionNumber = a.Number,
+                    QuestionText = q?.QuestionText ?? "(Soru silinmiş)",
+                    QuestionType = q?.QuestionType ?? "",
+                    IsCorrect = a.Correct,
+                    PointsPossible = q?.Points ?? 0,
+                    StudentAnswer = a.Answer
+                };
+
+                if (q == null)
+                {
+                    d.Explanation = "Bu soru artık soru bankasında olmadığı için ayrıntı gösterilemiyor.";
+                }
+                else if (q.QuestionType != "Coding")
+                {
+                    d.CorrectAnswer = q.CorrectAnswer;
+                    d.PointsEarned = a.Correct ? q.Points : 0;
+                    if (string.IsNullOrWhiteSpace(a.Answer)) d.StudentAnswer = "(boş bırakıldı)";
+                    d.Explanation = q.QuestionType == "Classic"
+                        ? (a.Correct
+                            ? "Cevap, anahtar ifadeyle eşleştiği veya onu içerdiği için doğru sayıldı."
+                            : "Cevap anahtar ifadeyi içermediği için yanlış sayıldı. (Kural: birebir/boşluksuz eşleşme ya da anahtarı bütün olarak içerme.)")
+                        : (a.Correct ? "Seçilen şık cevap anahtarıyla aynı." : "Seçilen şık cevap anahtarından farklı.");
+                }
+                else
+                {
+                    FillCodeDetail(c, d, q, examId, studentName, a.SubmissionId, questionService);
+                }
+                details.Add(d);
+            }
+            return details;
+        }
+
+        private static void FillCodeDetail(Microsoft.Data.Sqlite.SqliteConnection c, AnswerDetail d, Question q, int examId, string studentName, int? submissionId, QuestionService questionService)
+        {
+            // Puanlanan çalıştırma kayıtlıysa o, değilse (eski kayıtlar) öğrencinin son çalıştırması gösterilir.
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = submissionId.HasValue
+                ? "SELECT Id, SourceCode, CompileStatus, PointsAwarded, TestsPassed, TotalTests, COALESCE(CompileOutput,'') FROM CodeSubmissions WHERE Id=$id;"
+                : @"SELECT Id, SourceCode, CompileStatus, PointsAwarded, TestsPassed, TotalTests, COALESCE(CompileOutput,'') FROM CodeSubmissions
+                    WHERE ExamId=$exam AND QuestionId=$question AND StudentName=$student ORDER BY Id DESC LIMIT 1;";
+            cmd.Parameters.AddWithValue("$id", submissionId ?? 0);
+            cmd.Parameters.AddWithValue("$exam", examId);
+            cmd.Parameters.AddWithValue("$question", q.Id);
+            cmd.Parameters.AddWithValue("$student", studentName);
+            long id; string status, compileOutput; double points; int passed, total;
+            using (var r = cmd.ExecuteReader())
+            {
+                if (!r.Read())
+                {
+                    d.StudentAnswer = "(kod gönderilmedi)";
+                    d.Explanation = "Öğrenci bu soru için kod göndermediği veya kodu hiç çalıştırılmadığı için puan verilmedi.";
+                    return;
+                }
+                id = r.GetInt64(0); d.SourceCode = r.GetString(1); status = r.GetString(2); points = r.GetDouble(3);
+                passed = r.GetInt32(4); total = r.GetInt32(5); compileOutput = r.GetString(6);
+            }
+            bool graded = submissionId.HasValue;
+            d.PointsEarned = Math.Clamp(points, 0, q.Points);
+            d.StudentAnswer = graded ? "Teslim edilen kod:" : "Son çalıştırılan kod (bu kayıtta puanlanan kod işaretli değil):";
+            var lines = new List<string>();
+
+            if (status == "CompileFailed")
+            {
+                lines.Add("Derleme: BAŞARISIZ. Kod derlenemediği için testler çalıştırılmadı ve puan verilmedi.");
+                if (!string.IsNullOrWhiteSpace(compileOutput)) lines.Add("Derleyici mesajı: " + (compileOutput.Length > 800 ? compileOutput[..800] + "…" : compileOutput));
+                d.Explanation = string.Join("\n", lines);
+                return;
+            }
+
+            lines.Add($"Derleme: başarılı. Testler: {passed}/{total} geçti.");
+            using (var t = c.CreateCommand())
+            {
+                t.CommandText = @"SELECT tr.Passed, tr.ExecutionMilliseconds, COALESCE(tr.ErrorMessage,''), COALESCE(tr.ActualOutput,''),
+                        COALESCE(tc.Input,''), COALESCE(tc.ExpectedOutput,'')
+                    FROM TestCaseResults tr LEFT JOIN CodingTestCases tc ON tc.Id = tr.TestCaseId
+                    WHERE tr.SubmissionId=$id ORDER BY tr.Id;";
+                t.Parameters.AddWithValue("$id", id);
+                using var r = t.ExecuteReader();
+                int n = 0;
+                while (r.Read())
+                {
+                    n++;
+                    string Short(string v) { v = v.Replace("\r", "").Replace("\n", " ⏎ ").Trim(); return v.Length > 60 ? v[..60] + "…" : v; }
+                    bool ok = r.GetInt32(0) == 1;
+                    string line = $"  Test {n}: {(ok ? "GEÇTİ" : "KALDI")} • girdi: {Short(r.GetString(4))} • beklenen: {Short(r.GetString(5))}";
+                    if (!ok)
+                    {
+                        if (!string.IsNullOrWhiteSpace(r.GetString(3))) line += $" • programın çıktısı: {Short(r.GetString(3))}";
+                        if (!string.IsNullOrWhiteSpace(r.GetString(2))) line += $" • {r.GetString(2)}";
+                    }
+                    line += $" • {r.GetDouble(1):0.##} ms";
+                    lines.Add(line);
+                }
+            }
+
+            string time = "", space = "";
+            using (var a = c.CreateCommand())
+            {
+                a.CommandText = "SELECT COALESCE(EstimatedTimeComplexity,''), COALESCE(EstimatedSpaceComplexity,'') FROM CodeAnalysis WHERE SubmissionId=$id LIMIT 1;";
+                a.Parameters.AddWithValue("$id", id);
+                using var r = a.ExecuteReader();
+                if (r.Read()) { time = r.GetString(0); space = r.GetString(1); }
+            }
+
+            var settings = questionService.GetCodingQuestionSettings(q.Id) ?? new CodingQuestionSettings();
+            bool timeMeasured = CodeExecutionService.IsMeasuredComplexity(time);
+            bool spaceMeasured = CodeExecutionService.IsMeasuredComplexity(space);
+            bool timeOk = timeMeasured && CodeExecutionService.ComplexityEquals(time, settings.ExpectedTimeComplexity);
+            bool spaceOk = spaceMeasured && CodeExecutionService.ComplexityEquals(space, settings.ExpectedSpaceComplexity);
+            lines.Add($"Zaman karmaşıklığı: tahmini {(string.IsNullOrWhiteSpace(time) ? "ölçülmedi" : time)}, beklenen {settings.ExpectedTimeComplexity} → " +
+                (timeMeasured ? (timeOk ? "uyuyor ✓" : "uymuyor ✗") : "ölçülemediği için puanlamaya katılmadı"));
+            lines.Add($"Bellek karmaşıklığı: tahmini {(string.IsNullOrWhiteSpace(space) ? "ölçülmedi" : space)}, beklenen {settings.ExpectedSpaceComplexity} → " +
+                (spaceMeasured ? (spaceOk ? "uyuyor ✓" : "uymuyor ✗") : "ölçülemediği için puanlamaya katılmadı"));
+
+            double ratio = total == 0 ? 0 : (double)passed / total;
+            int measured = (timeMeasured ? 1 : 0) + (spaceMeasured ? 1 : 0);
+            if (measured == 0)
+            {
+                lines.Add($"Puan: karmaşıklık ölçülemediği için puanın tamamı testlerden verildi → {passed}/{total} test × {q.Points:0.##} = {q.Points * ratio:0.##} puan.");
+            }
+            else
+            {
+                double testPart = q.Points * ratio * settings.TestCaseWeight / 100.0;
+                double complexityRatio = ((timeOk ? 1 : 0) + (spaceOk ? 1 : 0)) / (double)measured;
+                double complexityPart = q.Points * complexityRatio * settings.ComplexityWeight / 100.0;
+                lines.Add($"Puan: testler (%{settings.TestCaseWeight:0.##} ağırlık) {testPart:0.##} + karmaşıklık (%{settings.ComplexityWeight:0.##} ağırlık) {complexityPart:0.##} = {testPart + complexityPart:0.##} / {q.Points:0.##}.");
+            }
+            if (!graded) lines.Add("Not: Bu kayıtta öğrencinin teslimde puanlanan çalıştırması işaretli değil (eski sürüm); gösterilen kod son çalıştırmadır.");
+            d.Explanation = string.Join("\n", lines);
+        }
+
         public List<string> GetScoreDistribution(int examId)
         {
             var rows = GetResultsForExam(examId);
@@ -298,6 +459,34 @@ namespace App.Services
                 codeWs.Column(1).Style.Alignment.WrapText = true;
                 codeWs.Rows().AdjustToContents();
             }
+            // Öğrenci bazında her sorunun cevabı, puanı ve puanlama gerekçesi (C kodu dahil).
+            var answerWs = workbook.Worksheets.Add("Cevap Ayrıntıları");
+            string[] answerHeaders = { "Öğrenci", "Soru", "Tür", "Puan", "Öğrenci Cevabı / Kod", "Doğru Cevap", "Puanlama Gerekçesi" };
+            for (int i = 0; i < answerHeaders.Length; i++) answerWs.Cell(1, i + 1).Value = answerHeaders[i];
+            var answerHeader = answerWs.Range(1, 1, 1, answerHeaders.Length);
+            answerHeader.Style.Font.Bold = true; answerHeader.Style.Font.FontColor = XLColor.White;
+            answerHeader.Style.Fill.BackgroundColor = XLColor.FromHtml("#174B43");
+            int answerRow = 2;
+            foreach (var r in rows)
+            {
+                foreach (var d in GetAnswerDetails(examId, r.StudentName))
+                {
+                    answerWs.Cell(answerRow, 1).Value = r.StudentName;
+                    answerWs.Cell(answerRow, 2).Value = d.QuestionNumber;
+                    answerWs.Cell(answerRow, 3).Value = d.TypeText;
+                    answerWs.Cell(answerRow, 4).Value = $"{d.PointsEarned:0.##}/{d.PointsPossible:0.##}";
+                    answerWs.Cell(answerRow, 5).Value = d.HasCode ? d.SourceCode : d.StudentAnswer;
+                    answerWs.Cell(answerRow, 6).Value = d.CorrectAnswer;
+                    answerWs.Cell(answerRow, 7).Value = d.Explanation;
+                    answerRow++;
+                }
+            }
+            answerWs.SheetView.FreezeRows(1);
+            answerWs.Columns(1, 4).AdjustToContents();
+            answerWs.Column(5).Width = 60; answerWs.Column(6).Width = 20; answerWs.Column(7).Width = 80;
+            answerWs.Columns(5, 7).Style.Alignment.WrapText = true;
+            answerWs.Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
+
             workbook.SaveAs(destinationPath);
             return destinationPath;
         }

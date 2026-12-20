@@ -19,6 +19,8 @@ public sealed class CodeTestResult
     public double ExecutionMilliseconds { get; set; }
     public long MemoryBytes { get; set; }
     public string Output { get; set; } = string.Empty;
+    // Programın gerçek çıktısı; yalnızca öğretmen veritabanına kaydedilir, öğrenciye gönderilmez.
+    public string RawOutput { get; set; } = string.Empty;
     public string ErrorMessage { get; set; } = string.Empty;
 }
 

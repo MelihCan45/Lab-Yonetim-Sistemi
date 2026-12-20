@@ -465,7 +465,7 @@ namespace App.Services
 
             using var command = connection.CreateCommand();
             command.CommandText = @"
-        INSERT INTO ExamResults (ExamId, StudentName, ExamTitle, Score, CorrectCount, TotalQuestions, SubmittedAt, Details, DurationSpentSeconds)
+        INSERT OR IGNORE INTO ExamResults (ExamId, StudentName, ExamTitle, Score, CorrectCount, TotalQuestions, SubmittedAt, Details, DurationSpentSeconds)
         VALUES ($examId, $studentName, $examTitle, $score, $correctCount, $totalQuestions, $submittedAt, $details, $durationSpentSeconds);
     ";
 
@@ -495,8 +495,9 @@ namespace App.Services
                 {
                     using var answerCommand = connection.CreateCommand();
                     answerCommand.CommandText = @"INSERT INTO StudentAnswers
-                        (ExamId, StudentName, QuestionId, QuestionNumber, AnswerText, IsCorrect, SubmittedAt)
-                        VALUES ($examId, $student, $questionId, $questionNumber, $answer, $correct, $submittedAt);";
+                        (ExamId, StudentName, QuestionId, QuestionNumber, AnswerText, IsCorrect, SubmittedAt, CodeSubmissionId)
+                        VALUES ($examId, $student, $questionId, $questionNumber, $answer, $correct, $submittedAt, $codeSubmission);";
+                    answerCommand.Parameters.AddWithValue("$codeSubmission", (object?)answer.CodeSubmissionId ?? DBNull.Value);
                     answerCommand.Parameters.AddWithValue("$examId", result.ExamId);
                     answerCommand.Parameters.AddWithValue("$student", result.StudentName);
                     answerCommand.Parameters.AddWithValue("$questionId", answer.QuestionId);

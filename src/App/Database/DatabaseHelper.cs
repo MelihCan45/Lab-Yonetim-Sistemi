@@ -171,6 +171,21 @@ namespace App.Database
                 TryAddColumn(connection, "CodeSubmissions", "PointsAwarded", "REAL NOT NULL DEFAULT 0");
                 TryAddColumn(connection, "CodeSubmissions", "TestsPassed", "INTEGER NOT NULL DEFAULT 0");
                 TryAddColumn(connection, "CodeSubmissions", "TotalTests", "INTEGER NOT NULL DEFAULT 0");
+                // Öğretmen raporunda derleme hatası, gerçek çıktı ve puanlanan kodu göstermek için.
+                TryAddColumn(connection, "CodeSubmissions", "CompileOutput", "TEXT");
+                TryAddColumn(connection, "TestCaseResults", "ActualOutput", "TEXT");
+                TryAddColumn(connection, "StudentAnswers", "CodeSubmissionId", "INTEGER");
+
+                // Bir öğrencinin bir sınav için yalnızca bir sonucu olabilir. Eski sürümlerde aynı anda gelen
+                // iki teslim mükerrer kayıt oluşturabiliyordu; bunlar temizlenip veritabanı düzeyinde engellenir.
+                using (var dedupe = connection.CreateCommand())
+                {
+                    dedupe.CommandText = @"
+                        DELETE FROM ExamResults WHERE Id NOT IN (SELECT MIN(Id) FROM ExamResults GROUP BY ExamId, StudentName);
+                        DELETE FROM StudentAnswers WHERE Id NOT IN (SELECT MIN(Id) FROM StudentAnswers GROUP BY ExamId, StudentName, QuestionNumber);
+                        CREATE UNIQUE INDEX IF NOT EXISTS UX_ExamResults_ExamStudent ON ExamResults(ExamId, StudentName);";
+                    dedupe.ExecuteNonQuery();
+                }
                 // Önceki sürümlerde tamamlanmış sınavları da tekrar girişe kapat.
                 using (var backfill = connection.CreateCommand())
                 {

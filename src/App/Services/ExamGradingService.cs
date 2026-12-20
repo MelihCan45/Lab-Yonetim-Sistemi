@@ -38,6 +38,7 @@ namespace App.Services
 
                 bool isCorrect;
                 string recordedAnswer;
+                int? codeSubmissionId = null;
 
                 if (question.QuestionType == "Coding")
                 {
@@ -45,6 +46,7 @@ namespace App.Services
                     double codePoints = Math.Clamp(run.Points, 0, questionPoints);
                     earnedPoints += codePoints;
                     isCorrect = run.TotalTests > 0 && codePoints >= questionPoints - 0.01;
+                    codeSubmissionId = run.SubmissionId;
                     recordedAnswer = string.IsNullOrWhiteSpace(rawAnswer)
                         ? "C kodu gönderilmedi"
                         : $"C kodu gönderildi • Test: {run.TestsPassed}/{run.TotalTests} • Puan: {codePoints:F2}/{questionPoints:F2}";
@@ -79,7 +81,8 @@ namespace App.Services
                     QuestionNumber = i + 1,
                     AnswerText = recordedAnswer,
                     IsCorrect = isCorrect,
-                    QuestionType = question.QuestionType
+                    QuestionType = question.QuestionType,
+                    CodeSubmissionId = codeSubmissionId
                 });
             }
 
@@ -117,7 +120,7 @@ namespace App.Services
             return exactMatch || noSpaceMatch || containsMatch;
         }
 
-        private sealed record CodeRun(double Points, int TestsPassed, int TotalTests);
+        private sealed record CodeRun(double Points, int TestsPassed, int TotalTests, int? SubmissionId = null);
 
         /// <summary>
         /// Öğrencinin teslim ettiği kodun sunucuda en son çalıştırılmış sonucunu bulur.
@@ -130,7 +133,7 @@ namespace App.Services
 
             using var connection = DatabaseHelper.GetConnection();
             using var command = connection.CreateCommand();
-            command.CommandText = @"SELECT PointsAwarded, TestsPassed, TotalTests FROM CodeSubmissions
+            command.CommandText = @"SELECT PointsAwarded, TestsPassed, TotalTests, Id FROM CodeSubmissions
                 WHERE ExamId=$exam AND QuestionId=$question AND StudentName=$student AND SourceCode=$code
                 ORDER BY Id DESC LIMIT 1;";
             command.Parameters.AddWithValue("$exam", examId);
@@ -140,7 +143,7 @@ namespace App.Services
             using var reader = command.ExecuteReader();
             if (!reader.Read())
                 return new CodeRun(0, 0, 0);
-            return new CodeRun(reader.GetDouble(0), reader.GetInt32(1), reader.GetInt32(2));
+            return new CodeRun(reader.GetDouble(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3));
         }
     }
 }

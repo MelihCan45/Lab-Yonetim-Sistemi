@@ -122,6 +122,7 @@ public sealed class CodeExecutionService
                     ExecutionMilliseconds = metrics.Milliseconds > 0 ? metrics.Milliseconds : run.ElapsedMilliseconds,
                     MemoryBytes = metrics.MemoryBytes,
                     Output = testCase.IsHidden ? (passed ? "Gizli test geçti." : "Gizli test başarısız.") : TrimOutput(run.StdOut),
+                    RawOutput = run.StdOut.Length > 1000 ? run.StdOut[..1000] + "…" : run.StdOut,
                     ErrorMessage = run.TimedOut ? "Zaman sınırı aşıldı" : run.ExitCode == 137 ? "Bellek sınırı aşıldı" : run.ExitCode == 152 ? "CPU süresi sınırı aşıldı" : run.ExitCode != 0 ? (string.IsNullOrWhiteSpace(cleanError) ? $"Program hata koduyla bitti ({run.ExitCode})" : TrimOutput(cleanError)) : passed ? string.Empty : "Çıktı beklenenden farklı"
                 });
                 if (passed) response.TestsPassed++;
@@ -427,6 +428,9 @@ int main(int argc, char **argv) {
     return 122;
 }";
 
+    internal static bool IsMeasuredComplexity(string? value) => value != null && IsComplexityClass(value);
+    internal static bool ComplexityEquals(string? a, string? b) => NormalizeComplexity(a ?? "") == NormalizeComplexity(b ?? "");
+
     private static string NormalizeComplexity(string value) => Regex.Replace(value ?? "", "\\s+", "").Replace("²", "^2").ToUpperInvariant();
 
     private static void SaveSubmission(CodeExecutionRequest request, CodeExecutionResponse response)
@@ -437,8 +441,9 @@ int main(int argc, char **argv) {
         {
             using var insert = connection.CreateCommand();
             insert.Transaction = transaction;
-            insert.CommandText = @"INSERT INTO CodeSubmissions (ExamId, QuestionId, StudentName, SourceCode, CompileStatus, PointsAwarded, TestsPassed, TotalTests)
-                VALUES ($exam, $question, $student, $code, $status, $points, $passed, $total); SELECT last_insert_rowid();";
+            insert.CommandText = @"INSERT INTO CodeSubmissions (ExamId, QuestionId, StudentName, SourceCode, CompileStatus, PointsAwarded, TestsPassed, TotalTests, CompileOutput)
+                VALUES ($exam, $question, $student, $code, $status, $points, $passed, $total, $compileOutput); SELECT last_insert_rowid();";
+            insert.Parameters.AddWithValue("$compileOutput", response.CompileOutput ?? string.Empty);
             insert.Parameters.AddWithValue("$points", response.Compiled ? response.PointsAwarded : 0);
             insert.Parameters.AddWithValue("$passed", response.TestsPassed);
             insert.Parameters.AddWithValue("$total", response.TotalTests);
@@ -452,8 +457,9 @@ int main(int argc, char **argv) {
             {
                 using var result = connection.CreateCommand();
                 result.Transaction = transaction;
-                result.CommandText = @"INSERT INTO TestCaseResults (SubmissionId, TestCaseId, Passed, ExecutionMilliseconds, ErrorMessage)
-                    VALUES ($submission, (SELECT Id FROM CodingTestCases WHERE QuestionId=$question ORDER BY Id LIMIT 1 OFFSET $offset), $passed, $ms, $error);";
+                result.CommandText = @"INSERT INTO TestCaseResults (SubmissionId, TestCaseId, Passed, ExecutionMilliseconds, ErrorMessage, ActualOutput)
+                    VALUES ($submission, (SELECT Id FROM CodingTestCases WHERE QuestionId=$question ORDER BY Id LIMIT 1 OFFSET $offset), $passed, $ms, $error, $actual);";
+                result.Parameters.AddWithValue("$actual", test.RawOutput ?? string.Empty);
                 result.Parameters.AddWithValue("$submission", submissionId);
                 result.Parameters.AddWithValue("$question", request.QuestionId);
                 result.Parameters.AddWithValue("$offset", test.TestNumber - 1);
