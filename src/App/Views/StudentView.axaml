@@ -49,8 +49,9 @@
 
         <!-- ÜST SEKME MENÜSÜ -->
         <Border Grid.Row="1" Background="#8C0E1330" BorderBrush="#222B50" BorderThickness="0,0,0,1" Padding="18,10">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+            <!-- Pencere daraldığında sunucu seçimi sekmelerin üstüne binmesin, alt satıra geçsin. -->
+            <WrapPanel Orientation="Horizontal" ItemSpacing="16" LineSpacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Button x:Name="BtnTabActiveExams"
                             Click="OnActiveExamsTabClick"
                             Background="#6366F1">
@@ -86,7 +87,7 @@
                 </StackPanel>
 
                 <!-- ÖĞRETMEN SUNUCUSU SEÇİMİ -->
-                <Border Grid.Column="1" Background="#660B1022" BorderBrush="#2E3760" BorderThickness="1" CornerRadius="12" Padding="10,4">
+                <Border Background="#660B1022" BorderBrush="#2E3760" BorderThickness="1" CornerRadius="12" Padding="10,4">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <PathIcon Data="{StaticResource IconWifi}" Width="16" Height="16" Foreground="#5EEAD4" VerticalAlignment="Center"/>
                     <TextBlock Text="Öğretmen:" Foreground="#93C5FD"
@@ -115,7 +116,7 @@
                             Padding="12,7"/>
                 </StackPanel>
                 </Border>
-            </Grid>
+            </WrapPanel>
         </Border>
 
         <!-- İÇERİK ALANI -->
