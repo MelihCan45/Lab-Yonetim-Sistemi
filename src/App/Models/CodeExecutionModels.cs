@@ -24,6 +24,15 @@ public sealed class CodeTestResult
     public string ErrorMessage { get; set; } = string.Empty;
 }
 
+public sealed class CompileCheckResponse
+{
+    public bool Success { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public string Output { get; set; } = string.Empty;
+    public int ErrorCount { get; set; }
+    public int WarningCount { get; set; }
+}
+
 public sealed class CodeExecutionResponse
 {
     public bool Success { get; set; }

@@ -323,14 +323,26 @@
                                                      BorderBrush="#3A4570"
                                                      BorderThickness="1"
                                                      AcceptsTab="True"/>
-                                            <Button Content="Kodu Derle ve Test Et"
-                                                    Tag="{Binding Id}"
-                                                    Click="OnRunCodeClick"
-                                                    HorizontalAlignment="Left"
-                                                    Background="#6366F1"
-                                                    Foreground="White"
-                                                    Padding="14,7"
-                                                    CornerRadius="10"/>
+                                            <!-- Canlı derleme: yazmayı bırakınca otomatik derlenir; hatalar burada görünür -->
+                                            <TextBlock Text="{Binding CompileStatus}" Foreground="{Binding CompileStatusColor}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <Border IsVisible="{Binding HasCompileOutput}" Background="#1A0B1022" BorderBrush="#7F1D1D" BorderThickness="1" CornerRadius="8" Padding="8">
+                                                <SelectableTextBlock Text="{Binding CompileOutput}" FontFamily="Consolas,Menlo,Courier New,monospace" FontSize="12" Foreground="#FECACA" TextWrapping="Wrap"/>
+                                            </Border>
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Button Content="Derle"
+                                                        Click="OnCompileCodeClick"
+                                                        Background="#2A3358"
+                                                        Foreground="White"
+                                                        Padding="14,7"
+                                                        CornerRadius="10"/>
+                                                <Button Content="Kodu Derle ve Test Et"
+                                                        Tag="{Binding Id}"
+                                                        Click="OnRunCodeClick"
+                                                        Background="#6366F1"
+                                                        Foreground="White"
+                                                        Padding="14,7"
+                                                        CornerRadius="10"/>
+                                            </StackPanel>
                                             <TextBlock Text="{Binding CodeStatus}" Foreground="#5EEAD4" FontSize="12" TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </StackPanel>

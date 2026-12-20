@@ -54,6 +54,29 @@ namespace App.Models
             set { if (_codeStatus == value) return; _codeStatus = value; OnPropertyChanged(); }
         }
         public bool CodeWasRun { get; set; }
+
+        // Canlı derleme sonucu (yazmayı bırakınca otomatik veya "Derle" ile)
+        private string _compileStatus = string.Empty;
+        private string _compileOutput = string.Empty;
+        private bool _compileHasErrors;
+        public string LastCompiledSourceCode { get; set; } = string.Empty;
+        public string CompileStatus
+        {
+            get => _compileStatus;
+            set { if (_compileStatus == value) return; _compileStatus = value; OnPropertyChanged(); OnPropertyChanged(nameof(CompileStatusColor)); }
+        }
+        public string CompileOutput
+        {
+            get => _compileOutput;
+            set { if (_compileOutput == value) return; _compileOutput = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasCompileOutput)); }
+        }
+        public bool CompileHasErrors
+        {
+            get => _compileHasErrors;
+            set { if (_compileHasErrors == value) return; _compileHasErrors = value; OnPropertyChanged(); OnPropertyChanged(nameof(CompileStatusColor)); }
+        }
+        public bool HasCompileOutput => !string.IsNullOrWhiteSpace(_compileOutput);
+        public string CompileStatusColor => _compileHasErrors ? "#FCA5A5" : "#86EFAC";
         public string ExpectedTimeComplexity { get; set; } = string.Empty;
         public string ExpectedSpaceComplexity { get; set; } = string.Empty;
         public int TimeLimitSeconds { get; set; } = 5;

@@ -569,6 +569,18 @@ namespace App.Services
                     return JsonSerializer.Serialize(evaluation);
                 }
 
+                // Canlı derleme kontrolü: yalnızca derler, test çalıştırmaz ve puan kaydetmez.
+                case "COMPILE_CODE":
+                {
+                    var compileRequest = JsonSerializer.Deserialize<CodeExecutionRequest>(packet.Data ?? string.Empty);
+                    if (compileRequest == null) return JsonSerializer.Serialize(new CompileCheckResponse { Message = "Geçersiz derleme isteği." });
+                    var compileExam = _examService.GetAllExams().FirstOrDefault(x => x.Id == compileRequest.ExamId && x.Status != "Draft");
+                    var compileAttempt = compileExam == null ? null : _examService.GetAttempt(compileRequest.ExamId, compileRequest.StudentName ?? string.Empty);
+                    if (compileExam == null || compileAttempt == null || compileAttempt.Value.Status != "Started")
+                        return JsonSerializer.Serialize(new CompileCheckResponse { Message = "Bu sınav için aktif katılım kaydınız bulunamadı." });
+                    return JsonSerializer.Serialize(_codeExecutionService.CompileOnlyAsync(compileRequest).GetAwaiter().GetResult());
+                }
+
                 case "SUBMIT_RESULT":
                     // Aynı anda gelen iki teslim (çift tıklama, iki bilgisayardan aynı hesap) mükerrer sonuç
                     // oluşturmasın diye teslimler sırayla işlenir.

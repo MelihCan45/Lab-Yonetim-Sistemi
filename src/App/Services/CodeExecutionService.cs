@@ -123,7 +123,7 @@ public sealed class CodeExecutionService
                     MemoryBytes = metrics.MemoryBytes,
                     Output = testCase.IsHidden ? (passed ? "Gizli test geçti." : "Gizli test başarısız.") : TrimOutput(run.StdOut),
                     RawOutput = run.StdOut.Length > 1000 ? run.StdOut[..1000] + "…" : run.StdOut,
-                    ErrorMessage = run.TimedOut ? "Zaman sınırı aşıldı" : run.ExitCode == 137 ? "Bellek sınırı aşıldı" : run.ExitCode == 152 ? "CPU süresi sınırı aşıldı" : run.ExitCode != 0 ? (string.IsNullOrWhiteSpace(cleanError) ? $"Program hata koduyla bitti ({run.ExitCode})" : TrimOutput(cleanError)) : passed ? string.Empty : "Çıktı beklenenden farklı"
+                    ErrorMessage = DescribeRunError(run.TimedOut, run.ExitCode, ParseSignal(run.StdErr), cleanError, passed)
                 });
                 if (passed) response.TestsPassed++;
                 // Yalnızca normal biten çalıştırmaların runner ölçümleri analize girer
@@ -172,6 +172,68 @@ public sealed class CodeExecutionService
         }
         finally
         {
+            try { Directory.Delete(workDirectory, recursive: true); } catch { }
+        }
+    }
+
+    // Canlı derleme: kod yalnızca derlenir (testler çalışmaz, puan kaydedilmez).
+    // Aynı anda en fazla birkaç derleme çalışır ki çok öğrenci yazarken öğretmen bilgisayarı yorulmasın.
+    private static readonly SemaphoreSlim CompileGate = new(3);
+
+    public async Task<CompileCheckResponse> CompileOnlyAsync(CodeExecutionRequest request, CancellationToken cancellationToken = default)
+    {
+        var response = new CompileCheckResponse();
+        if (string.IsNullOrWhiteSpace(request.SourceCode))
+        {
+            response.Message = "Kod boş.";
+            return response;
+        }
+        if (Encoding.UTF8.GetByteCount(request.SourceCode) > 100_000)
+        {
+            response.Message = "Kod boyutu 100 KB sınırını aşamaz.";
+            return response;
+        }
+        if (!_questionService.IsQuestionInExam(request.ExamId, request.QuestionId))
+        {
+            response.Message = "Kodlama sorusu bu sınava ait değil.";
+            return response;
+        }
+        string? dockerError = await CheckDockerAsync(cancellationToken);
+        if (dockerError != null)
+        {
+            response.Message = dockerError;
+            return response;
+        }
+
+        await CompileGate.WaitAsync(cancellationToken);
+        string workDirectory = Path.Combine(Path.GetTempPath(), "LabCC_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(workDirectory);
+            await File.WriteAllTextAsync(Path.Combine(workDirectory, "main.c"), request.SourceCode, new UTF8Encoding(false), cancellationToken);
+            var compile = await RunDockerAsync(workDirectory, 256, 20,
+                "gcc -std=c11 -O0 -pipe -Wall -Wextra -fdiagnostics-color=never main.c -o /tmp/main", string.Empty, 30,
+                cancellationToken, readOnlyWorkspace: true);
+            string output = (compile.StdOut + Environment.NewLine + compile.StdErr).Trim();
+            response.Output = output.Length > 4000 ? output[..4000] + "…" : output;
+            response.ErrorCount = Regex.Matches(output, @"\berror:").Count;
+            response.WarningCount = Regex.Matches(output, @"\bwarning:").Count;
+            response.Success = compile.ExitCode == 0 && !compile.TimedOut;
+            response.Message = compile.TimedOut
+                ? "Derleme zaman sınırını aştı."
+                : response.Success
+                    ? (response.WarningCount > 0 ? $"Derleme başarılı, {response.WarningCount} uyarı var." : "Derleme başarılı, hata yok.")
+                    : $"Derleme hatası: {Math.Max(1, response.ErrorCount)} hata" + (response.WarningCount > 0 ? $", {response.WarningCount} uyarı" : "") + ".";
+            return response;
+        }
+        catch (Exception ex)
+        {
+            response.Message = "Derleme kontrolü yapılamadı: " + ex.Message;
+            return response;
+        }
+        finally
+        {
+            CompileGate.Release();
             try { Directory.Delete(workDirectory, recursive: true); } catch { }
         }
     }
@@ -372,7 +434,42 @@ public sealed class CodeExecutionService
         return (ms, bytes);
     }
 
-    private static string RemoveMetrics(string error) => Regex.Replace(error ?? string.Empty, @"__LAB_METRICS__[0-9.]+,[0-9]+", string.Empty).Trim();
+    private static string RemoveMetrics(string error) => Regex.Replace(error ?? string.Empty, @"__LAB_METRICS__[0-9.]+,[0-9]+|__LAB_SIGNAL__[0-9]+", string.Empty).Trim();
+
+    private static int? ParseSignal(string error)
+    {
+        var match = Regex.Match(error ?? string.Empty, @"__LAB_SIGNAL__([0-9]+)");
+        return match.Success && int.TryParse(match.Groups[1].Value, out int sig) ? sig : null;
+    }
+
+    // Programın neden başarısız olduğunu öğrencinin anlayacağı dille açıklar.
+    internal static string DescribeRunError(bool timedOut, int exitCode, int? signal, string cleanError, bool passed)
+    {
+        if (timedOut) return "Zaman sınırı aşıldı (sonsuz döngü veya çok yavaş algoritma olabilir)";
+        if (signal.HasValue)
+        {
+            return signal.Value switch
+            {
+                11 => "Segmentation fault (core dumped): geçersiz bellek erişimi, ör. NULL işaretçi, dizi sınırı dışına çıkma veya çok derin özyineleme",
+                8 => "Floating point exception (SIGFPE): sıfıra bölme veya geçersiz aritmetik işlem",
+                6 => "Program çöktü (abort, SIGABRT): ör. assert başarısız oldu veya bellek yönetimi hatası (double free)",
+                7 => "Bus error (SIGBUS): hizalanmamış veya geçersiz bellek erişimi",
+                4 => "Illegal instruction (SIGILL): geçersiz komut",
+                9 => "Program sonlandırıldı (SIGKILL): bellek sınırı veya CPU süresi aşılmış olabilir",
+                24 => "CPU süresi sınırı aşıldı (SIGXCPU)",
+                25 => "Dosya boyutu sınırı aşıldı: program çok fazla çıktı üretti (SIGXFSZ)",
+                _ => $"Program {signal.Value} numaralı sinyalle çöktü"
+            };
+        }
+        if (exitCode == 137) return "Bellek sınırı aşıldı";
+        if (exitCode == 152) return "CPU süresi sınırı aşıldı";
+        if (exitCode != 0)
+        {
+            string detail = string.IsNullOrWhiteSpace(cleanError) ? "" : ": " + TrimOutput(cleanError);
+            return $"Program hata koduyla bitti ({exitCode}). main fonksiyonu 0 döndürmeli{detail}";
+        }
+        return passed ? string.Empty : "Çıktı beklenenden farklı";
+    }
 
     // Ölçüm yardımcısı: öğrenci programını çalıştırır, süre ve tepe belleği stderr'e yazar.
     // Kısa süren programlar 3 kez çalıştırılıp en kısa süre alınır: ilk çalıştırmada programın
@@ -430,6 +527,7 @@ int main(int argc, char **argv) {
     }
     fprintf(stderr, ""__LAB_METRICS__%.4f,%ld\n"", best, rss);
     if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) { fprintf(stderr, ""__LAB_SIGNAL__%d\n"", WTERMSIG(status)); return 128 + WTERMSIG(status); }
     return 122;
 }";
 

@@ -340,6 +340,7 @@ namespace App.Views
 
                 TxtExamTitleHeader.Text = _currentExam.Title;
                 ExamQuestionsTakeListBox.ItemsSource = _currentQuestions;
+                StartLiveCompile(_currentQuestions);
                 SetExamMode(true);
 
                 ExamListPanel.IsVisible = false;
@@ -470,6 +471,7 @@ namespace App.Views
         /// <summary>Sınav sırasında sekmeler ve sunucu ayarları kilitlenir; öğrenci sınav ekranından yanlışlıkla çıkamaz.</summary>
         private void SetExamMode(bool inExam)
         {
+            if (!inExam) StopLiveCompile();
             BtnTabActiveExams.IsEnabled = !inExam;
             BtnTabMyExams.IsEnabled = !inExam;
             BtnTabPastExams.IsEnabled = !inExam;
@@ -489,6 +491,107 @@ namespace App.Views
             if (_autoSubmitRetries >= 10) return;
             _autoSubmitRetries++;
             DispatcherTimer.RunOnce(() => { if (IsInExam) AutoSubmitOnTimeOut(); }, TimeSpan.FromSeconds(10));
+        }
+
+        // --- CANLI DERLEME ---
+        // Öğrenci yazmayı 2 saniye bırakınca kod öğretmen bilgisayarında yalnızca derlenir
+        // (test çalışmaz, puan değişmez) ve derleyici hataları editörün altında gösterilir.
+        private readonly Dictionary<int, DispatcherTimer> _compileTimers = new();
+        private readonly HashSet<Question> _liveCompileQuestions = new();
+
+        private void StartLiveCompile(IEnumerable<Question> questions)
+        {
+            StopLiveCompile();
+            foreach (var q in questions.Where(q => q.IsCoding))
+            {
+                _liveCompileQuestions.Add(q);
+                q.PropertyChanged += OnCodingQuestionPropertyChanged;
+            }
+        }
+
+        private void StopLiveCompile()
+        {
+            foreach (var q in _liveCompileQuestions) q.PropertyChanged -= OnCodingQuestionPropertyChanged;
+            _liveCompileQuestions.Clear();
+            foreach (var t in _compileTimers.Values) t.Stop();
+            _compileTimers.Clear();
+        }
+
+        private void OnCodingQuestionPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != nameof(Question.StudentCode) || sender is not Question q) return;
+            if (!_compileTimers.TryGetValue(q.Id, out var timer))
+            {
+                timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                timer.Tick += async (_, _) => { timer.Stop(); await CompileQuestionAsync(q, force: false); };
+                _compileTimers[q.Id] = timer;
+            }
+            timer.Stop();
+            if (string.IsNullOrWhiteSpace(q.StudentCode))
+            {
+                q.CompileStatus = string.Empty;
+                q.CompileOutput = string.Empty;
+                q.CompileHasErrors = false;
+                q.LastCompiledSourceCode = string.Empty;
+                return;
+            }
+            timer.Start();
+        }
+
+        private async void OnCompileCodeClick(object? sender, RoutedEventArgs e)
+        {
+            if (sender is not Button button || button.DataContext is not Question question) return;
+            if (_compileTimers.TryGetValue(question.Id, out var t)) t.Stop();
+            button.IsEnabled = false;
+            try { await CompileQuestionAsync(question, force: true); }
+            finally { button.IsEnabled = true; }
+        }
+
+        private async Task CompileQuestionAsync(Question question, bool force)
+        {
+            string code = question.StudentCode;
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                if (force) { question.CompileStatus = "Önce C kodunuzu yazın."; question.CompileHasErrors = true; }
+                return;
+            }
+            // Kod değişmediyse yeniden derlenmez (öğretmen bilgisayarı gereksiz yere yorulmasın).
+            if (!force && code == question.LastCompiledSourceCode) return;
+            string serverIp = _serverIp;
+            if (string.IsNullOrWhiteSpace(serverIp) || _currentExam == null) return;
+
+            question.CompileStatus = "Derleniyor...";
+            question.CompileHasErrors = false;
+            try
+            {
+                string json = System.Text.Json.JsonSerializer.Serialize(new CodeExecutionRequest
+                {
+                    ExamId = _currentExam.Id,
+                    QuestionId = question.Id,
+                    StudentName = _currentUser?.FullName ?? "Bilinmeyen Öğrenci",
+                    SourceCode = code
+                });
+                string raw = await NetworkService.SendRequestAsync(serverIp, _selectedServerPort, "COMPILE_CODE", json);
+                // Derleme sürerken öğrenci yazmaya devam ettiyse eski sonuç gösterilmez.
+                if (question.StudentCode != code) return;
+                var result = string.IsNullOrWhiteSpace(raw) || !raw.TrimStart().StartsWith("{")
+                    ? null : System.Text.Json.JsonSerializer.Deserialize<CompileCheckResponse>(raw);
+                if (result == null)
+                {
+                    question.CompileStatus = "Derleme kontrolü yapılamadı: öğretmen sunucusundan yanıt alınamadı.";
+                    question.CompileHasErrors = true;
+                    return;
+                }
+                question.LastCompiledSourceCode = code;
+                question.CompileHasErrors = !result.Success;
+                question.CompileStatus = (result.Success ? "✓ " : "✗ ") + result.Message;
+                question.CompileOutput = result.Output;
+            }
+            catch (Exception ex)
+            {
+                question.CompileStatus = "Derleme kontrolü yapılamadı: " + ex.Message;
+                question.CompileHasErrors = true;
+            }
         }
 
         private async void OnRunCodeClick(object? sender, RoutedEventArgs e)
