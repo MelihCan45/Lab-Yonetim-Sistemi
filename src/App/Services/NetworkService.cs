@@ -272,6 +272,18 @@ namespace App.Services
                 Console.WriteLine($">>> UDP SUNUCU ARAMA HATASI: {ex.Message} <<<");
             }
 
+            // Bazı Wi-Fi ağları ve güvenlik duvarları UDP yayınını engeller; o zaman
+            // IP elle yazılınca bağlanılır ama tarama bir şey bulamaz. Bu durumda
+            // aynı alt ağdaki adresleri doğrudan TCP ile yoklayarak öğretmeni ara.
+            if (foundServers.Count == 0)
+            {
+                foreach (var server in await ScanSubnetForServersAsync(ownAddresses))
+                {
+                    if (!foundServers.ContainsKey(server.IpAddress))
+                        foundServers.Add(server.IpAddress, server);
+                }
+            }
+
             var result = foundServers.Values.OrderBy(x => x.Name).ToList();
 
             // Aynı bilgisayarda öğretmen oturumu gerçekten açıksa (ör. tek bilgisayarda deneme)
@@ -290,6 +302,75 @@ namespace App.Services
             }
 
             return result;
+        }
+
+        // Gerçek ağ kartlarının /24 aralığındaki her adresin aday portlarına bağlanmayı dener.
+        // Yanıt veren ve kendini öğretmen sunucusu olarak tanıtan adresler listelenir.
+        private static async Task<List<ServerDiscoveryInfo>> ScanSubnetForServersAsync(HashSet<string> ownAddresses)
+        {
+            var hosts = new HashSet<string>();
+            foreach (var nic in GetLocalIPv4Interfaces()
+                         .Where(x => !x.IsVirtual && !x.Address.ToString().StartsWith("169.254.")))
+            {
+                byte[] b = nic.Address.GetAddressBytes();
+                for (int i = 1; i < 255; i++)
+                {
+                    string ip = $"{b[0]}.{b[1]}.{b[2]}.{i}";
+                    if (!ownAddresses.Contains(ip))
+                        hosts.Add(ip);
+                }
+            }
+
+            var found = new System.Collections.Concurrent.ConcurrentDictionary<string, ServerDiscoveryInfo>();
+            using var limiter = new System.Threading.SemaphoreSlim(128);
+            var tasks = hosts.SelectMany(ip => CandidatePorts.Select(port => Task.Run(async () =>
+            {
+                await limiter.WaitAsync();
+                try
+                {
+                    var info = await TryGetServerInfoAsync(ip, port);
+                    if (info != null)
+                        found.TryAdd(ip, info);
+                }
+                finally
+                {
+                    limiter.Release();
+                }
+            }))).ToList();
+            await Task.WhenAll(tasks);
+            return found.Values.ToList();
+        }
+
+        private static async Task<ServerDiscoveryInfo?> TryGetServerInfoAsync(string ip, int port)
+        {
+            try
+            {
+                using var client = new TcpClient();
+                using (var connectTimeout = new System.Threading.CancellationTokenSource(400))
+                    await client.ConnectAsync(IPAddress.Parse(ip), port, connectTimeout.Token);
+
+                using var timeout = new System.Threading.CancellationTokenSource(1500);
+                using NetworkStream stream = client.GetStream();
+                using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+
+                string request = JsonSerializer.Serialize(new NetworkPacket { Command = "SERVER_INFO" });
+                await writer.WriteLineAsync(request.AsMemory(), timeout.Token);
+                string? response = await reader.ReadLineAsync(timeout.Token);
+                if (string.IsNullOrWhiteSpace(response) || !response.TrimStart().StartsWith("{"))
+                    return null;
+
+                var info = JsonSerializer.Deserialize<ServerDiscoveryInfo>(response);
+                if (info == null)
+                    return null;
+                info.IpAddress = ip;
+                info.Port = port;
+                return info;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         // Bu bilgisayarda çalışan bir öğretmen sunucusu var mı? Aday portlarda PING dener.
@@ -373,6 +454,15 @@ namespace App.Services
 
                 case "PING":
                     return "PONG";
+
+                // UDP keşfi engellendiğinde öğrenci TCP ile tarar; öğretmen kendini tanıtır.
+                case "SERVER_INFO":
+                    return JsonSerializer.Serialize(new ServerDiscoveryInfo
+                    {
+                        Name = Environment.MachineName,
+                        IpAddress = GetLocalIPAddress(),
+                        Port = _serverPort
+                    });
 
                 case "GET_EXAMS":
                     var exams = _examService.GetAllExams();
